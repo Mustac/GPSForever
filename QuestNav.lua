@@ -869,6 +869,17 @@ function QN.Current()
   return { questId = cur.questId, goal = cur.goal, x = cur.x, y = cur.y, inst = cur.inst, map = cur.map, text = cur.text }
 end
 
+-- a fresh pick (asked 8 Dec: "when I take new quest, finish it, turn it, it should recalculate closest one"): the
+-- goal lock and "keep the current goal" are dropped once, so the closest goal is chosen again
+local function freshPick()
+  lock, target = nil, nil
+  if holding then holding = nil; Core.Notify("hold", nil) end
+  if Core.dest and Core.dest.source == "quest" then Core.dest = nil end
+end
+QN.FreshPick = freshPick
+local newQuest            -- {id, untilT}: a quest you just took that Questie doesn't know yet
+local completeSeen = {}   -- quests already complete at the last look (a quest turning complete re-picks)
+
 function update(force)
   local d = db()
   if d.mode == "off" or not questie() then return end
@@ -876,8 +887,25 @@ function update(force)
   local pos = Pos.Player()
   if not pos then return end
   local now = GetTime()
-  local opts = { mode = d.mode, quest = d.quest, objective = d.objective, visited = visited, now = now, lock = lock }
   local quests = questList()
+  if d.mode ~= "friend" then
+    local fresh = false
+    if newQuest then
+      for _, q in ipairs(quests) do if q.id == newQuest.id then fresh = true end end
+      if fresh or now > newQuest.untilT then newQuest = nil end
+    end
+    local seen = {}
+    for _, q in ipairs(quests) do
+      if q.complete then
+        seen[q.id] = true
+        if completeSeen.__ready and not completeSeen[q.id] then fresh = true end
+      end
+    end
+    seen.__ready = true
+    completeSeen = seen
+    if fresh then freshPick(); force = true end
+  end
+  local opts = { mode = d.mode, quest = d.quest, objective = d.objective, visited = visited, now = now, lock = lock }
   rebuildWanted(quests)
   -- following a friend whose GPS runs: the goal they are on right now
   local direct
@@ -1243,7 +1271,9 @@ f:RegisterEvent("NAME_PLATE_UNIT_REMOVED")
 f:RegisterEvent("QUEST_LOG_UPDATE")
 f:RegisterEvent("PLAYER_SOFT_INTERACT_CHANGED")
 f:RegisterEvent("PLAYER_LOGOUT")
-f:SetScript("OnEvent", function(_, event, a1)
+f:RegisterEvent("QUEST_ACCEPTED")
+f:RegisterEvent("QUEST_TURNED_IN")
+f:SetScript("OnEvent", function(_, event, a1, a2)
   if event == "ADDON_LOADED" and a1 == "Questie" then
     hookTrackerMenu()
   elseif event == "NAME_PLATE_UNIT_ADDED" then
@@ -1258,6 +1288,14 @@ f:SetScript("OnEvent", function(_, event, a1)
     setGate(false) -- leave the game's setting as we found it
   elseif event == "QUEST_LOG_UPDATE" then
     if GPSForeverDB then QN.pending = true end
+  elseif event == "QUEST_ACCEPTED" then
+    -- (classic sends logIndex, questId; the modern client only questId). Picked again once Questie has it.
+    local id = tonumber(a2) or tonumber(a1)
+    if id then newQuest = { id = id, untilT = GetTime() + 15 } end
+    if GPSForeverDB then QN.pending = true; QN.soon = true end
+  elseif event == "QUEST_TURNED_IN" then
+    if GPSForeverDB and db().mode ~= "off" and db().mode ~= "friend" then freshPick() end
+    if GPSForeverDB then QN.pending = true; QN.soon = true end -- look again in half a second, not up to 2 s
   end
 end)
 
@@ -1274,6 +1312,7 @@ f:SetScript("OnUpdate", function(_, e)
     sweepAcc = 0
     if GPSForeverDB and db().marks and questie() then refreshMarks() end
   end
+  if QN.soon then QN.soon = nil; acc = math.max(acc, TICK - 0.5) end
   acc = acc + e
   if acc < TICK then return end
   acc = 0

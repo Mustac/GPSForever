@@ -1294,5 +1294,38 @@ return function(ns)
     b.GetLeft, b.GetTop = nil, nil
     GPSForeverDB.pinKeyPos = nil
   end)
+
+  it("quests: taking a new quest (or handing one in) picks the closest goal again, even while locked on a goal", function()
+    local log = stub.questie.modules.QuestLogCache.questLog_DO_NOT_MODIFY
+    ns.Core.ClearDest()
+    stub.questie.quest.IsComplete = function() return 0 end
+    stub.crateQuest = {
+      Id = 8, name = "Supplies",
+      Objectives = { { Type = "item", Description = "Crate of Supplies", Collected = 0, Needed = 1, Completed = false,
+        spawnList = { [77] = { Id = 77, Name = "Supply Crate", TooltipKey = "o_77", Spawns = { [12] = { { 45, 45 } } } } } } },
+      SpecialObjectives = {}, IsComplete = function() return 0 end,
+    }
+    log[8] = nil
+    stub.pos = { x = -480, y = -480, inst = 0 }
+    SlashCmdList.GPSFOREVER("quest closest")
+    assert_eq(ns.Core.dest and ns.Core.dest.label, "Kill Mottled Boar (3/8)", "led to the boars")
+    -- you take Supplies: the game says so first, Questie knows the quest a moment later
+    stub.fire("QUEST_ACCEPTED", 8)
+    stub.tick(0.3)
+    log[8] = { title = "Supplies" }
+    stub.questie.update(8, 1, 0)
+    stub.tick(0.6)
+    assert_eq(ns.Core.dest and ns.Core.dest.label, "Click Supply Crate for Crate of Supplies (0/1)",
+      "the new quest's goal is closer: led there")
+    -- handing a quest in: picked again from scratch
+    stub.pos = { x = -560, y = -560, inst = 0 }  -- the boars are nearer now, but the crate goal is locked
+    ns.QuestNav.Update(false)
+    assert_eq(ns.Core.dest and ns.Core.dest.label, "Click Supply Crate for Crate of Supplies (0/1)", "locked")
+    stub.fire("QUEST_TURNED_IN", 99, 0, 0)
+    stub.tick(0.6)
+    assert_eq(ns.Core.dest and ns.Core.dest.label, "Kill Mottled Boar (3/8)", "after a hand-in: the closest goal")
+    log[8] = nil
+    SlashCmdList.GPSFOREVER("quest off")
+  end)
 end)
 end
