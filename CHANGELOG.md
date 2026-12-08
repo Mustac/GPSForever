@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.0
 
 - Routes no longer make long detours just to use a road: a road is taken only when it is at most about 40% longer than walking straight across.
 - Setting a pin while flying plans from where you land (the flight is the first step), instead of sending you back to the flight master.
