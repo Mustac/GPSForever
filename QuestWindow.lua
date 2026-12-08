@@ -58,10 +58,27 @@ local function click(row)
   end
 end
 
+-- drag the window by its header or any line too (asked 8 Dec "how do I move quest window": only the thin border
+-- dragged it). A drag never counts as a click. Not in combat: the item buttons on it can't move along then.
+local function dragStart() if frame and not inCombat() then frame:StartMoving(); frame.moving = true end end
+local function dragStop()
+  if not frame or not frame.moving then return end
+  frame.moving = false
+  frame:StopMovingOrSizing()
+  local p, _, rp, x, y = frame:GetPoint()
+  GPSForeverDB.ui.goals = { p, rp, x, y }
+end
+local function draggable(b)
+  b:RegisterForDrag("LeftButton")
+  b:SetScript("OnDragStart", dragStart)
+  b:SetScript("OnDragStop", dragStop)
+end
+
 local function Row(i)
   local r = rows[i]
   if r then return r end
   r = CreateFrame("Button", nil, frame)
+  draggable(r)
   r:SetSize(W - 20, ROWH)
   r:SetPoint("TOPLEFT", 10, -30 - (i - 1) * ROWH)
   r.hl = r:CreateTexture(nil, "BACKGROUND")
@@ -100,16 +117,7 @@ local function build()
   frame:SetClampedToScreen(true)
   frame:SetMovable(true)
   frame:EnableMouse(true)
-  frame:RegisterForDrag("LeftButton")
-  frame:SetScript("OnDragStart", function(self)
-    if inCombat() then return end -- the item buttons on it can't move along in combat
-    self:StartMoving()
-  end)
-  frame:SetScript("OnDragStop", function(self)
-    self:StopMovingOrSizing()
-    local p, _, rp, x, y = self:GetPoint()
-    GPSForeverDB.ui.goals = { p, rp, x, y }
-  end)
+  draggable(frame)
   Bevel(frame, 14)
   local p = GPSForeverDB.ui.goals
   if type(p) == "table" and p[1] then frame:SetPoint(p[1], UIParent, p[2] or p[1], p[3] or 0, p[4] or 0)
@@ -119,6 +127,7 @@ local function build()
   head:SetPoint("TOPLEFT", 8, -6)
   head:SetSize(W - 44, 20)
   head:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  draggable(head)
   local title = head:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   title:SetPoint("LEFT", 4, 0)
   title:SetJustifyH("LEFT")
@@ -128,6 +137,7 @@ local function build()
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
     GameTooltip:AddLine("Quest navigation", 1, 1, 1)
     GameTooltip:AddLine("Click: choose the mode, or a friend in your group to follow", 0.18, 0.55, 1.0)
+    GameTooltip:AddLine("Drag: move the window", 0.18, 0.55, 1.0)
     GameTooltip:AddLine("Tracked: tick quests (or a whole zone) to track them", 0.8, 0.8, 0.8)
     GameTooltip:AddLine("Friend: their quests (Questie) and, if they run GPS Forever, the goal they are on now", 0.8, 0.8, 0.8)
     GameTooltip:Show()
@@ -358,6 +368,7 @@ function QW.IsCurrentRow(i) return shown[i] and shown[i].current and not shown[i
 function QW.ClickRow(i) if rows[i] then click(rows[i]) end end
 function QW.UseButton(i) return useButtons[i] end
 function QW.CheckBox(i) return boxes[i] end
+function QW.Row(i) return Row(i) end
 function QW.Header()
   local d = GPSForeverDB and GPSForeverDB.quest
   if not d then return "" end

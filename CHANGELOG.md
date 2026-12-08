@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The goals window moves by dragging its header or any line (not only its border).
 - Quests: taking a new quest, finishing one or handing one in picks the closest goal again (it no longer stays locked on the old goal).
 - Esc closes the world map.
 - The "Pin key" button on the map sits clear of the map's own round buttons, and you can drag it anywhere (it remembers the spot).

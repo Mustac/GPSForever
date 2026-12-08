@@ -1327,5 +1327,32 @@ return function(ns)
     log[8] = nil
     SlashCmdList.GPSFOREVER("quest off")
   end)
+
+  it("goals window: dragging its header or a line moves the window (a click still does its job); not in combat", function()
+    SlashCmdList.GPSFOREVER("quest closest")
+    local W = ns.QuestWindow
+    local f = W.frame
+    local moved = 0
+    f.StartMoving = function() moved = moved + 1 end
+    f.StopMovingOrSizing = function() end
+    f.GetPoint = function() return "TOPLEFT", UIParent, "TOPLEFT", 120, -80 end
+    local head = f.head
+    assert_true(head:GetScript("OnDragStart") ~= nil, "the header drags")
+    head:GetScript("OnDragStart")(head)
+    head:GetScript("OnDragStop")(head)
+    assert_eq(moved, 1)
+    assert_eq(GPSForeverDB.ui.goals[3], 120, "the spot is saved")
+    local row = W.Row(1)
+    assert_true(row:GetScript("OnDragStart") ~= nil, "a line drags too")
+    stub.combat = true
+    row:GetScript("OnDragStart")(row)
+    assert_eq(moved, 1, "not in combat")
+    stub.combat = false
+    row:GetScript("OnDragStart")(row)
+    row:GetScript("OnDragStop")(row)
+    assert_eq(moved, 2)
+    f.StartMoving, f.StopMovingOrSizing, f.GetPoint = nil, nil, nil
+    SlashCmdList.GPSFOREVER("quest off")
+  end)
 end)
 end
