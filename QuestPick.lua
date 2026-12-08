@@ -44,8 +44,7 @@ end
 
 local function wanted(quest, opts)
   if opts.mode == "quest" or opts.mode == "objective" then return quest.id == opts.quest end
-  if opts.mode == "tracked" then return quest.tracked end
-  if opts.mode == "pick" then return opts.picked and opts.picked[quest.id] and true or false end
+  if opts.mode == "tracked" then return quest.tracked and true or false end
   return true -- closest (and friend: the list is already the friend's quests)
 end
 
@@ -162,19 +161,23 @@ end
 
 -- the goals window: { {questId, title, current, complete, lines = { {goal, text, kind, done, current} }} }
 -- the quest you are led to comes first, the others (as the mode allows) nearest first
+Q.OTHER_REGION = "Other quests"
+
 function Q.List(quests, me, opts, current)
   local out = {}
-  local pick = opts.mode == "pick"
+  local all = opts.mode == "tracked" -- tracked mode lists every quest under its zone, with a tick to track it
   for _, quest in ipairs(quests) do
     local isCurrent = current and current.questId == quest.id
     local want = isCurrent or wanted(quest, opts)
-    if pick and not want then
-      -- pick mode lists every quest: an unticked one with its title only (tick it to follow it)
+    local region = quest.region or Q.OTHER_REGION
+    if all and not want then
+      -- not tracked: the title only (tick it to track it)
       out[#out + 1] = { questId = quest.id, title = quest.title, checked = false, lines = {}, near = math.huge,
-        complete = quest.complete, keep = true }
+        complete = quest.complete, region = region }
     elseif want then
       local entry = { questId = quest.id, title = quest.title, current = isCurrent, complete = quest.complete,
-        lines = {}, near = math.huge, checked = pick or nil }
+        lines = {}, near = math.huge, region = region }
+      if all then entry.checked = true end
       if quest.complete then
         if quest.turnIn then
           entry.lines[1] = { goal = "turnin", kind = "turnin", text = "Turn in to " .. quest.turnIn.name,
@@ -198,12 +201,36 @@ function Q.List(quests, me, opts, current)
           entry.lines[#entry.lines + 1] = { kind = "use", text = "Use " .. (it.name or "the quest item"), itemId = it.id }
         end
       end
-      if #entry.lines > 0 or pick then out[#out + 1] = entry end
+      if #entry.lines > 0 or all then out[#out + 1] = entry end
     end
+  end
+  local function key(e) return e.checked and true or false end
+  if all then
+    -- zones: the one you are being led in first, then zones with tracked quests (nearest first), then the rest by name
+    local zone = {}
+    for _, e in ipairs(out) do
+      local z = zone[e.region]
+      if not z then z = { near = math.huge }; zone[e.region] = z end
+      if e.current then z.current = true end
+      if e.checked then z.tracked = true; z.near = math.min(z.near, e.near) end
+    end
+    table.sort(out, function(a, b)
+      if a.region ~= b.region then
+        local za, zb = zone[a.region], zone[b.region]
+        if (za.current or false) ~= (zb.current or false) then return za.current and true or false end
+        if (za.tracked or false) ~= (zb.tracked or false) then return za.tracked and true or false end
+        if za.near ~= zb.near then return za.near < zb.near end
+        return a.region < b.region
+      end
+      if (a.current or false) ~= (b.current or false) then return a.current and true or false end
+      if key(a) ~= key(b) then return key(a) end
+      if a.near ~= b.near then return a.near < b.near end
+      return (a.questId or 0) < (b.questId or 0)
+    end)
+    return out
   end
   table.sort(out, function(a, b)
     if a.current ~= b.current then return a.current and true or false end
-    if (a.checked and true or false) ~= (b.checked and true or false) then return a.checked and true or false end
     if a.near ~= b.near then return a.near < b.near end
     return (a.questId or 0) < (b.questId or 0)
   end)

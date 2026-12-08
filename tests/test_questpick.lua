@@ -174,7 +174,9 @@ return function(ns)
 
   it("List: follows the mode (tracked only / this quest only) and kinds for vendors", function()
     local list = Q.List({ crate, wolves, boars }, me, { mode = "tracked" })
-    for _, q in ipairs(list) do assert_true(q.questId ~= 2, "untracked wolves left out") end
+    for _, q in ipairs(list) do
+      if q.questId == 2 then assert_true(q.checked == false and #q.lines == 0, "untracked wolves: title only, not ticked") end
+    end
     list = Q.List({ crate, wolves, boars }, me, { mode = "quest", quest = 3 })
     assert_eq(#list, 1); assert_eq(list[1].questId, 3)
     local thread = { id = 6, title = "Thread", objectives = { { index = 1, kind = "loot", item = "Fine Thread",
@@ -209,15 +211,23 @@ return function(ns)
     for _, l in ipairs(list[1].lines) do assert_true(l.kind ~= "use", "no use line on a finished quest") end
   end)
 
-  it("pick mode: only the quests you ticked lead; the list has every quest, ticked ones first with their goals", function()
-    local opts = { mode = "pick", picked = { [3] = true } } -- the crate quest only
-    local t = Q.Pick({ boars, wolves, crate }, me, opts)
-    assert_eq(t.questId, 3, "the ticked crate, although boars and wolves are nearer")
-    local list = Q.List({ boars, wolves, crate }, me, opts)
+  it("tracked mode: every quest under its zone; tracked ones lead and show their goals, untracked ones a title", function()
+    local b = { id = 1, title = "Boar Hunt", tracked = true, region = "Elwynn Forest", objectives = boars.objectives, turnIn = boars.turnIn }
+    local w = { id = 2, title = "Wolves", tracked = false, region = "Elwynn Forest", objectives = wolves.objectives, turnIn = wolves.turnIn }
+    local c = { id = 3, title = "Supplies", tracked = false, region = "Westfall", objectives = crate.objectives }
+    local opts = { mode = "tracked" }
+    local t = Q.Pick({ b, w, c }, me, opts)
+    assert_eq(t.questId, 1, "only the tracked quest leads")
+    local list = Q.List({ c, w, b }, me, opts)
     assert_eq(#list, 3, "every quest is listed")
-    assert_eq(list[1].questId, 3); assert_true(list[1].checked, "ticked")
+    assert_eq(list[1].region, "Elwynn Forest", "the zone with tracked quests first")
+    assert_eq(list[1].questId, 1); assert_true(list[1].checked, "tracked: ticked")
     assert_true(#list[1].lines > 0, "with its goals")
-    assert_true(not list[2].checked and #list[2].lines == 0, "unticked: title only")
-    assert_true(Q.Pick({ boars }, me, { mode = "pick", picked = {} }) == nil, "nothing ticked: nothing to lead to")
+    assert_eq(list[2].questId, 2); assert_true(list[2].checked == false and #list[2].lines == 0, "untracked: title only")
+    assert_eq(list[3].region, "Westfall")
+    assert_true(Q.Pick({ w }, me, opts) == nil, "nothing tracked: nothing to lead to")
+    -- a quest without a zone goes under "Other quests"
+    list = Q.List({ { id = 9, title = "Odd", tracked = false, objectives = {} } }, me, opts)
+    assert_eq(list[1].region, "Other quests")
   end)
 end

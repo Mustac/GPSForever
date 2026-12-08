@@ -11,7 +11,7 @@ local DEFAULTS = {
   flights = { known = {}, seen = {}, links = {}, times = {}, bad = {} },
   arrow = {}, ui = {},
   line = { style = "solid", color = { 0.18, 0.55, 1.0 }, width = 6, miniStyle = "solid", miniWidth = 2 },
-  quest = { mode = "off", marks = true, window = true, picked = {} },
+  quest = { mode = "off", marks = true, window = true },
   -- your own pin: removed when you arrive; after being logged off longer than `offline` minutes; after `idle`
   -- minutes without moving (0 = never)
   pin = { arrive = true, offline = 30, idle = 60 },
@@ -267,6 +267,13 @@ end
 
 -- extra (optional): { label = arrow text for the last step, source = "quest" for quest navigation }
 function Core.SetDest(x, y, inst, zones, name, mapID, mx, my, extra)
+  -- add the zone the point stands in: the game can file a pin near a border under the next zone's map
+  -- (8 Dec: a pin in Elwynn counted as Westfall and the route went into Westfall and back)
+  local set = {}
+  for z in pairs(zones or {}) do set[z] = true end
+  local under = Pos.ZoneUnder(x, y, inst)
+  if under then set[under] = true end
+  zones = set
   Core.dest = { x = x, y = y, inst = inst, zones = zones, name = name or "your pin", map = mapID, mx = mx, my = my,
     label = extra and extra.label, source = extra and extra.source }
   if Core.PinActive then Core.PinActive() end
@@ -486,8 +493,8 @@ local function slash(msg)
     Core.Print("navigation stopped")
   elseif cmd == "quest" or cmd == "quests" then
     local QN = ns.QuestNav
-    local modes = { off = "off", closest = "closest", nearest = "closest", tracked = "tracked", pick = "pick",
-      picked = "pick", friend = "friend", follow = "friend" }
+    local modes = { off = "off", closest = "closest", nearest = "closest", tracked = "tracked", pick = "tracked",
+      picked = "tracked", friend = "friend", follow = "friend" }
     if QN and modes[rest] then
       QN.Set(modes[rest], GPSForeverDB.quest.quest)
     elseif QN and rest == "marks" then
@@ -495,7 +502,7 @@ local function slash(msg)
       Core.Notify("style")
       Core.Print("quest monster marks: " .. (GPSForeverDB.quest.marks and "on" or "off"))
     end
-    if QN then Core.Print(QN.Status() .. "  (/gps quest closest|tracked|pick|friend|off|marks)") end
+    if QN then Core.Print(QN.Status() .. "  (/gps quest closest|tracked|friend|off|marks)") end
   elseif cmd == "pin" then
     -- /gps pin arrive on|off | /gps pin offline <minutes> | /gps pin idle <minutes> (0 = never)
     local what, val = rest:match("^(%S+)%s*(%S*)")
@@ -523,7 +530,10 @@ local function slash(msg)
     local wp = C_Map.HasUserWaypoint and C_Map.HasUserWaypoint() and C_Map.GetUserWaypoint()
     Core.Print(("you: %s"):format(pos and ("%.0f, %.0f on %d, map %s"):format(pos.x, pos.y, pos.inst, tostring(pos.map)) or "no position"))
     Core.Print(("game pin: %s"):format(wp and ("map %d at %.1f, %.1f"):format(wp.uiMapID, wp.position.x * 100, wp.position.y * 100) or "none (middle-click the world map)"))
-    Core.Print(("destination: %s"):format(Core.dest and ("%.0f, %.0f on %d"):format(Core.dest.x, Core.dest.y, Core.dest.inst) or "none"))
+    local zl = {}
+    for z in pairs(Core.dest and Core.dest.zones or {}) do zl[#zl + 1] = (ns.ZONE_NAMES and ns.ZONE_NAMES[z] or "?") .. " " .. z end
+    Core.Print(("destination: %s"):format(Core.dest and ("%.0f, %.0f on %d (map %s; zones: %s)"):format(Core.dest.x, Core.dest.y,
+      Core.dest.inst, tostring(Core.dest.map), table.concat(zl, ", ")) or "none"))
     local r = Core.route
     Core.Print(("route: %s"):format(r and ("%d steps, %d s, step %d"):format(#r.legs, r.total, Core.state and Core.state.leg or 0) or "none"))
     if r then for i, l in ipairs(r.legs) do Core.Print(("  %d. %s"):format(i, l.text)) end end

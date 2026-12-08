@@ -7,7 +7,7 @@ local Core, QN = ns.Core, ns.QuestNav
 local QW = {}
 ns.QuestWindow = QW
 
-local W, ROWH, MAXROWS = 290, 18, 20
+local W, ROWH, MAXROWS = 290, 18, 32
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 local BRONZE = { 0.82, 0.68, 0.45 }
 local ICON = {
@@ -47,7 +47,9 @@ end
 local function click(row)
   local d = row.data
   if not d then return end
-  if d.kind == "use" then
+  if d.isRegion then
+    QN.TrackRegion(d.plain, not d.checked) -- the zone row: same as its tick
+  elseif d.kind == "use" then
     return -- the item is used with the button by the GPS arrow (or from your bags)
   elseif not d.isTitle then
     if not d.done then QN.Go(d.questId, d.goal) end
@@ -76,7 +78,9 @@ local function Row(i)
     if not d or d.done then return end
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
     GameTooltip:AddLine(d.plain or "", 1, 1, 1)
-    if d.kind == "use" then
+    if d.isRegion then
+      GameTooltip:AddLine(d.checked and "Click: untrack every quest in this zone" or "Click: track every quest in this zone", 0.18, 0.55, 1.0)
+    elseif d.kind == "use" then
       GameTooltip:AddLine("Use it with the item button next to the GPS arrow, or from your bags", 0.18, 0.55, 1.0)
     else
       GameTooltip:AddLine("Click: lead me there", 0.18, 0.55, 1.0)
@@ -124,7 +128,7 @@ local function build()
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
     GameTooltip:AddLine("Quest navigation", 1, 1, 1)
     GameTooltip:AddLine("Click: choose the mode, or a friend in your group to follow", 0.18, 0.55, 1.0)
-    GameTooltip:AddLine("Pick: tick the quests to follow", 0.8, 0.8, 0.8)
+    GameTooltip:AddLine("Tracked: tick quests (or a whole zone) to track them", 0.8, 0.8, 0.8)
     GameTooltip:AddLine("Friend: their quests (Questie) and, if they run GPS Forever, the goal they are on now", 0.8, 0.8, 0.8)
     GameTooltip:Show()
   end)
@@ -185,7 +189,7 @@ local function setUse(i, row, data)
   b:Show()
 end
 
--- pick mode: a checkbox in front of each quest title (ticked quests are followed)
+-- tracked mode: a tick in front of each zone (all its quests) and each quest title (track / untrack)
 local boxes = {}
 local function CheckBox(i)
   local b = boxes[i]
@@ -194,7 +198,8 @@ local function CheckBox(i)
   b:SetSize(ROWH + 2, ROWH + 2)
   b:SetPoint("LEFT", rows[i], "LEFT", -2, 0)
   b:SetScript("OnClick", function(self)
-    if self.questId then QN.TogglePick(self.questId) end
+    if self.gpsZone then QN.TrackRegion(self.gpsZone, not self.gpsOn)
+    elseif self.questId then QN.ToggleTrack(self.questId) end
   end)
   boxes[i] = b
   return b
@@ -208,15 +213,34 @@ local function setRow(i, data)
   r.text:SetPoint("RIGHT", -4, 0)
   if boxes[i] then boxes[i]:Hide() end
   local c = Core.Style().color
-  if data.isTitle then
+  if data.isRegion then
+    -- a zone of the quest log: its tick tracks or untracks all its quests
+    r.icon:Hide()
+    local b = CheckBox(i)
+    b.gpsZone, b.questId, b.gpsOn = data.plain, false, data.checked and true or false
+    b:ClearAllPoints()
+    b:SetPoint("LEFT", r, "LEFT", -2, 0)
+    b:SetChecked(data.checked and true or false)
+    b:Show()
+    r.text:SetFontObject(GameFontNormal)
+    r.text:SetJustifyH("LEFT")
+    r.text:ClearAllPoints()
+    r.text:SetPoint("LEFT", b, "RIGHT", 2, 0)
+    r.text:SetPoint("RIGHT", -4, 0)
+    r.text:SetText(data.plain)
+    r.text:SetTextColor(0.9, 0.9, 0.9)
+    r.hl:SetVertexColor(1, 1, 1, 0.06)
+  elseif data.isTitle then
     -- a quest title
     r.icon:Hide()
     r.text:SetFontObject(GameFontNormal)
     r.text:SetJustifyH("LEFT")
     r.text:SetPoint("LEFT", 2, 0)
-    if data.pick then
+    if data.tick then
       local b = CheckBox(i)
-      b.questId = data.questId
+      b.questId, b.gpsZone = data.questId, false
+      b:ClearAllPoints()
+      b:SetPoint("LEFT", r, "LEFT", 10, 0)
       b:SetChecked(data.checked and true or false)
       b:Show()
       r.text:ClearAllPoints()
@@ -225,7 +249,7 @@ local function setRow(i, data)
     end
     r.text:SetText(data.plain)
     if data.current then r.text:SetTextColor(c[1], c[2], c[3])
-    elseif data.pick and not data.checked then r.text:SetTextColor(0.6, 0.6, 0.6)
+    elseif data.tick and not data.checked then r.text:SetTextColor(0.6, 0.6, 0.6)
     else r.text:SetTextColor(1, 0.82, 0) end
     r.hl:SetVertexColor(0, 0, 0, 0)
   elseif data.kind == "use" and data.itemId then
@@ -269,7 +293,7 @@ function QW.Refresh()
   local list = on and QN.Lines() or {}
   local mode = GPSForeverDB.quest.mode
   frame.title:SetText("|cff2d8cffGPS|r  " .. QW.Header() .. "  |cff888888>|r")
-  if #list == 0 and on and (mode == "pick" or mode == "friend" or mode == "tracked") then
+  if #list == 0 and on and (mode == "friend" or mode == "tracked") then
     -- keep the window up so the mode can be switched; say why it is empty
     for _, r in ipairs(rows) do r:Hide() end
     for _, b in pairs(useButtons) do b:Hide() end
@@ -288,12 +312,27 @@ function QW.Refresh()
     return
   end
   shown = {}
+  local tracked = mode == "tracked"
+  -- tracked mode: a zone row before its quests, ticked when every quest in it is tracked
+  local allOn = {}
+  if tracked then
+    for _, q in ipairs(list) do
+      if allOn[q.region] == nil then allOn[q.region] = true end
+      if not q.checked then allOn[q.region] = false end
+    end
+  end
+  local lastRegion
   for _, q in ipairs(list) do
-    if #shown + 1 + #q.lines > MAXROWS and #shown > 0 then break end
+    local extra = (tracked and q.region ~= lastRegion) and 1 or 0
+    if #shown + extra + 1 + #q.lines > MAXROWS and #shown > 0 then break end
+    if extra == 1 then
+      lastRegion = q.region
+      shown[#shown + 1] = { plain = q.region or "", isRegion = true, checked = allOn[q.region] }
+    end
     local first
     for _, l in ipairs(q.lines) do if not l.done and first == nil then first = l.goal end end
     shown[#shown + 1] = { questId = q.questId, plain = q.title or "", current = q.current, first = first, isTitle = true,
-      pick = GPSForeverDB.quest.mode == "pick", checked = q.checked }
+      tick = tracked, checked = q.checked }
     for _, l in ipairs(q.lines) do
       shown[#shown + 1] = { questId = q.questId, goal = l.goal, kind = l.kind, plain = l.text, done = l.done,
         current = l.current, itemId = l.itemId }
@@ -332,7 +371,7 @@ function QW.ClickHeader(button)
 end
 
 ---------------------------------------------------------------- the mode dropdown
--- Off, Closest, Tracked, Pick, This quest (when one was chosen from the tracker), then each group member to follow:
+-- Off, Closest, Tracked, This quest (when one was chosen from the tracker), then each group member to follow:
 -- "Friend: Name", marked "GPS" when their GPS Forever shares the goal they are on, greyed when nothing is shared.
 local menuItems, menuButtons = {}, {}
 

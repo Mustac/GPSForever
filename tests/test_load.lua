@@ -37,7 +37,7 @@ return function(ns)
       GetDungeonLocation = function() return nil end },
     QuestieComms = { remoteQuestLogs = {} },
     QuestLogCache = { questLog_DO_NOT_MODIFY = { [7] = { title = "Boar Hunt" } } },
-    QuestieQuest = { IsQuestTracked = function(_, id) return true end },
+    QuestieQuest = { IsQuestTracked = function(_, id) return stub.tracked[id] ~= false end },
     TrackerMenu = { GetMenuForQuest = function(self, quest)
       local sub = { { text = "Mottled Boar: 0/8", menuList = {} } }
       menuBuilt = { { text = quest.name, isTitle = true }, { text = "Objectives", hasArrow = true, menuList = sub } }
@@ -816,28 +816,45 @@ return function(ns)
     SlashCmdList.GPSFOREVER("quest off")
   end)
 
-  it("pick mode: tick quests in the goals window; only ticked ones lead", function()
+  it("tracked mode: quests under their zone with ticks; a tick tracks, the zone tick tracks the whole zone", function()
     local log = stub.questie.modules.QuestLogCache.questLog_DO_NOT_MODIFY
     stub.crateQuest.Objectives[1].Collected = 0
     stub.crateQuest.Objectives[1].Completed = false
     log[8] = { title = "Supplies" }
+    stub.questLog = { { isHeader = true, title = "Elwynn Forest" }, { questID = 7 }, { isHeader = true, title = "Westfall" }, { questID = 8 } }
+    stub.tracked[7], stub.tracked[8] = false, false
     stub.pos = { x = -530, y = -530, inst = 0 }
-    GPSForeverDB.quest.picked = {}
-    SlashCmdList.GPSFOREVER("quest pick")
-    assert_eq(GPSForeverDB.quest.mode, "pick")
-    assert_eq(ns.Core.dest, nil, "nothing ticked yet")
+    SlashCmdList.GPSFOREVER("quest tracked")
+    assert_eq(GPSForeverDB.quest.mode, "tracked")
+    assert_eq(ns.Core.dest, nil, "nothing tracked yet")
     local W = ns.QuestWindow
-    local supplies
-    for i, t in ipairs(W.Texts()) do if t == "Supplies" then supplies = i end end
-    assert_true(supplies ~= nil, "every quest listed: " .. table.concat(W.Texts(), " | "))
+    local texts = table.concat(W.Texts(), " | ")
+    local function find(t) for i, x in ipairs(W.Texts()) do if x == t then return i end end end
+    local elwynn, westfall, supplies = find("Elwynn Forest"), find("Westfall"), find("Supplies")
+    assert_true(elwynn and westfall and supplies, "zones and quests listed: " .. texts)
+    assert_true(westfall < supplies, "the quest under its zone: " .. texts)
+    -- tick one quest: the game's own tracking (Questie follows it)
     local box = W.CheckBox(supplies)
-    assert_true(box and box:IsShown(), "a checkbox on the quest")
+    assert_true(box and box:IsShown() and not box:GetChecked(), "an empty tick on the quest")
     box:Click()
-    assert_true(GPSForeverDB.quest.picked[8], "ticked")
-    assert_eq(ns.Core.dest and ns.Core.dest.label, "Click Supply Crate for Crate of Supplies (0/1)", "leads to the ticked quest")
-    assert_true(W.Header():find("Pick") ~= nil, "the window says the mode: " .. W.Header())
+    assert_eq(stub.tracked[8], true, "tracked")
+    assert_eq(ns.Core.dest and ns.Core.dest.label, "Click Supply Crate for Crate of Supplies (0/1)", "leads to the tracked quest")
+    -- the zone tick: all of Westfall off again
+    westfall = find("Westfall")
+    local zbox = W.CheckBox(westfall)
+    assert_true(zbox and zbox:IsShown() and zbox.gpsOn, "Westfall's tick: all its quests tracked")
+    zbox:Click()
+    assert_eq(stub.tracked[8], false, "the zone tick untracked its quest")
+    -- and Elwynn on
+    zbox = W.CheckBox(find("Elwynn Forest"))
+    zbox:Click()
+    assert_eq(stub.tracked[7], true, "the zone tick tracked its quest")
+    -- Pick is gone from the dropdown; an old saved "pick" becomes Tracked
+    W.OpenMenu()
+    for _, l in ipairs(W.MenuLabels()) do assert_true(not l:find("Pick", 1, true), "no Pick: " .. l) end
+    W.menu:Hide()
     log[8] = nil
-    GPSForeverDB.quest.picked = {}
+    stub.questLog, stub.tracked[7], stub.tracked[8] = nil, nil, nil
     SlashCmdList.GPSFOREVER("quest off")
   end)
 
@@ -915,13 +932,13 @@ return function(ns)
     W.OpenMenu()
     local labels = W.MenuLabels()
     local joined = table.concat(labels, " | ")
-    for _, want in ipairs({ "Off", "Closest", "Tracked", "Pick", "Friend: Anna" }) do
+    for _, want in ipairs({ "Off", "Closest", "Tracked", "Friend: Anna" }) do
       local found
       for _, l in ipairs(labels) do if l:find(want, 1, true) then found = true end end
       assert_true(found, want .. " in the dropdown: " .. joined)
     end
-    W.Choose("Pick")
-    assert_eq(GPSForeverDB.quest.mode, "pick")
+    W.Choose("Tracked")
+    assert_eq(GPSForeverDB.quest.mode, "tracked")
     W.OpenMenu()
     W.Choose("Friend: Anna")
     assert_eq(GPSForeverDB.quest.mode, "friend"); assert_eq(GPSForeverDB.quest.friend, "Anna")
@@ -1063,6 +1080,18 @@ return function(ns)
     local win = ns.UI.Window()
     ns.UI.Refresh()
     assert_true(win.card.title:GetText():find("Middle%-click") ~= nil, win.card.title:GetText())
+  end)
+
+  it("a pin the game files under the next zone still counts for the zone it stands in", function()
+    ns.Core.ClearDest()
+    stub.under = 1429                      -- the zone under the point on the continent map
+    ns.Core.PinAt(1436, 0.45, 0.95)        -- the game keeps it on Westfall's map (border overlap)
+    local d = ns.Core.dest
+    assert_true(d ~= nil, "destination set")
+    assert_true(d.zones[1429], "Elwynn: the zone it stands in")
+    assert_true(d.zones[1436], "Westfall: the map it was put on")
+    stub.under = nil
+    ns.Core.ClearDest()
   end)
 end)
 end

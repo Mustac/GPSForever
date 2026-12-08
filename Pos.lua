@@ -44,6 +44,16 @@ function Pos.ZoneOf(mapID)
   return last
 end
 
+-- the zone a world point really stands in (the continent map knows; zone maps overlap at their borders)
+function Pos.ZoneUnder(x, y, inst)
+  local cont = CONTINENT[inst]
+  if not cont or not x or not C_Map.GetMapInfoAtPosition then return end
+  local cx, cy = HBD:GetZoneCoordinatesFromWorld(x, y, cont, true)
+  if not cx then return end
+  local under = C_Map.GetMapInfoAtPosition(cont, cx, cy)
+  if under and under.mapID and not isTop(under.mapID) then return Pos.ZoneOf(under.mapID) end
+end
+
 -- a set of zones for a point on any map; on a continent map, the zone under the point
 function Pos.ZonesAt(mapID, x01, y01)
   if isTop(mapID) and C_Map.GetMapInfoAtPosition then

@@ -403,7 +403,7 @@ function UI.Refresh()
   -- dropdown
   local friend = qd.mode == "friend"
   win.dd.badge:SetText(friend and tostring(qd.friend or "?"):sub(1, 1) or ({ off = "-", closest = "C", tracked = "T",
-    pick = "P", quest = "Q", objective = "Q" })[qd.mode] or "?")
+    quest = "Q", objective = "Q" })[qd.mode] or "?")
   if friend then win.dd.disc:SetVertexColor(0.23, 0.66, 0.42) else win.dd.disc:SetVertexColor(c[1], c[2], c[3]) end
   if friend then
     win.dd.title:SetText("Following " .. tostring(qd.friend or "nobody"))
@@ -412,7 +412,7 @@ function UI.Refresh()
   else
     win.dd.title:SetText(qd.mode == "off" and "Your pin" or ("Quests · " .. (QN and QN.MODE_NAME[qd.mode] or qd.mode)))
     win.dd.desc:SetText(qd.mode == "off" and "Middle-click the world map to set one" or
-      ({ closest = "The nearest goal of any quest", tracked = "Only the quests you track", pick = "The quests you ticked",
+      ({ closest = "The nearest goal of any quest", tracked = "The quests you track",
         quest = "The quest you chose", objective = "The goal you chose" })[qd.mode] or "")
   end
   local open = menu and menu:IsShown()

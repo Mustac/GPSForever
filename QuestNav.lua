@@ -10,8 +10,8 @@ local Core, Pos, Pick = ns.Core, ns.Pos, ns.QuestPick
 local QN = {}
 ns.QuestNav = QN
 
-QN.MODES = { "off", "closest", "tracked", "pick", "friend", "quest" }
-QN.MODE_NAME = { off = "Off", closest = "Closest", tracked = "Tracked", pick = "Pick", friend = "Friend",
+QN.MODES = { "off", "closest", "tracked", "friend", "quest" }
+QN.MODE_NAME = { off = "Off", closest = "Closest", tracked = "Tracked", friend = "Friend",
   quest = "This quest", objective = "This goal" }
 
 local VISIT_SECS = 180   -- a reached spawn point is skipped this long
@@ -34,7 +34,12 @@ local activePlates = {} -- nameplate units we were told about (NAME_PLATE_UNIT_A
 local markErr, plateLog = nil, {} -- for /gps debug: the last error, and what the last nameplates were
 local marks = {}        -- [unit] = marker frame
 
-local function db() return GPSForeverDB.quest end
+local function db()
+  local d = GPSForeverDB.quest
+  if d.mode == "pick" then d.mode = "tracked" end -- Pick was folded into Tracked (8 Dec): tick quests to track them
+  d.picked = nil
+  return d
+end
 
 ---------------------------------------------------------------- Questie
 local Q -- Questie modules once Questie is ready
@@ -271,14 +276,42 @@ local function friendList(name)
   return list
 end
 
+-- the zone each quest sits under in the game's quest log (its headers)
+local function regions()
+  local out = {}
+  local ok = pcall(function()
+    if C_QuestLog and C_QuestLog.GetNumQuestLogEntries and C_QuestLog.GetInfo then
+      local header
+      for i = 1, C_QuestLog.GetNumQuestLogEntries() do
+        local info = C_QuestLog.GetInfo(i)
+        if info then
+          if info.isHeader then header = info.title
+          elseif info.questID then out[info.questID] = header end
+        end
+      end
+    elseif GetNumQuestLogEntries and GetQuestLogTitle then
+      local header
+      for i = 1, GetNumQuestLogEntries() do
+        local title, _, _, isHeader, _, _, _, questID = GetQuestLogTitle(i)
+        if isHeader then header = title elseif questID then out[questID] = header end
+      end
+    end
+  end)
+  return ok and out or {}
+end
+
 local function questList()
   if GPSForeverDB and GPSForeverDB.quest.mode == "friend" then return friendList(GPSForeverDB.quest.friend) end
   local list = {}
+  local zoneOf = regions()
   for id in pairs(Q.Log.questLog_DO_NOT_MODIFY or {}) do
     local quest = Q.DB.GetQuest(id)
     if quest then
       local ok, q = pcall(convert, quest)
-      if ok then list[#list + 1] = q end
+      if ok then
+        q.region = zoneOf[id]
+        list[#list + 1] = q
+      end
     end
   end
   return list
@@ -843,8 +876,7 @@ function update(force)
   local pos = Pos.Player()
   if not pos then return end
   local now = GetTime()
-  local opts = { mode = d.mode, quest = d.quest, objective = d.objective, visited = visited, now = now, lock = lock,
-    picked = d.picked }
+  local opts = { mode = d.mode, quest = d.quest, objective = d.objective, visited = visited, now = now, lock = lock }
   local quests = questList()
   rebuildWanted(quests)
   -- following a friend whose GPS runs: the goal they are on right now
@@ -945,8 +977,7 @@ function update(force)
     end
     local stillWanted = false
     local again = Pick.Pick(quests, { x = target.x, y = target.y, inst = target.inst },
-      { mode = d.mode, quest = d.quest, objective = d.objective, visited = visited, now = now, lock = lock,
-        picked = d.picked })
+      { mode = d.mode, quest = d.quest, objective = d.objective, visited = visited, now = now, lock = lock })
     if again and again.x == target.x and again.y == target.y then stillWanted = true end
     if stillWanted and dist(t) > dist(target) - SWITCH then
       if again.text ~= target.text then setTarget(again) end
@@ -972,7 +1003,6 @@ function QN.Set(mode, questId, objective)
     end
   end
   lastFriendKey = nil
-  d.picked = d.picked or {}
   d.mode, d.quest, d.objective = mode, questId, objective
   visited, target, lock = {}, nil, nil
   if holding then holding = nil Core.Notify("hold", nil) end
@@ -1005,14 +1035,14 @@ function QN.Lines()
   if d.mode == "off" or not questie() then return {} end
   local pos = Pos.Player() or { x = 0, y = 0, inst = -1 }
   local ok, list = pcall(Pick.List, questList(), pos,
-    { mode = d.mode, quest = d.quest, objective = d.objective, picked = d.picked },
+    { mode = d.mode, quest = d.quest, objective = d.objective },
     target or holding)
   return ok and list or {}
 end
 
 function QN.CycleMode(noOff)
   local d = db()
-  local list = noOff and { "closest", "tracked", "pick" } or { "off", "closest", "tracked", "pick" }
+  local list = noOff and { "closest", "tracked" } or { "off", "closest", "tracked" }
   if questie() and #QN.Friends() > 0 then list[#list + 1] = "friend" end
   if d.quest then list[#list + 1] = "quest" end
   local nxt = list[1]
@@ -1023,8 +1053,8 @@ end
 -- the "Lead me to" dropdown (main window and goals window): sections, modes and each group member to follow.
 -- { {kind = "section"|"mode"|"friend"|"hint", label, desc, badge, dot, grey, checked, func, name} }
 local MODE_DESC = {
-  off = "No quest navigation", closest = "The nearest goal of any quest", tracked = "Only the quests you track",
-  pick = "Tick the quests you want", quest = "The quest you chose in the tracker",
+  off = "No quest navigation", closest = "The nearest goal of any quest", tracked = "The quests you track (tick them in the goals window)",
+  quest = "The quest you chose in the tracker",
 }
 function QN.MenuItems()
   local d = db()
@@ -1035,7 +1065,7 @@ function QN.MenuItems()
       func = function() QN.Set(id, d.quest, d.objective) end }
   end
   out[#out + 1] = { kind = "section", label = "Your quests" }
-  mode("off", "-"); mode("closest", "C"); mode("tracked", "T"); mode("pick", "P")
+  mode("off", "-"); mode("closest", "C"); mode("tracked", "T")
   if d.quest then mode("quest", "Q") end
   -- friends: group members, plus anyone whose quests or GPS goal we have
   local names, seen = {}, {}
@@ -1074,15 +1104,44 @@ function QN.MenuItems()
   return out
 end
 
--- tick / untick a quest for pick mode
-function QN.TogglePick(questId)
-  local d = db()
-  d.picked = d.picked or {}
-  d.picked[questId] = (not d.picked[questId]) or nil
+-- track / untrack with the game's own quest watch: Questie's tracker follows it (Forever hooks C_QuestLog)
+function QN.IsTracked(questId)
+  local q = questie()
+  if q and q.Quest and q.Quest.IsQuestTracked then
+    local ok, t = pcall(q.Quest.IsQuestTracked, q.Quest, questId)
+    if ok then return t and true or false end
+  end
+  return C_QuestLog and C_QuestLog.GetQuestWatchType and C_QuestLog.GetQuestWatchType(questId) ~= nil or false
+end
+
+local function setTracked(questId, on)
+  if not C_QuestLog then return end
+  if on then
+    if C_QuestLog.AddQuestWatch then pcall(C_QuestLog.AddQuestWatch, questId) end
+  elseif C_QuestLog.RemoveQuestWatch then
+    pcall(C_QuestLog.RemoveQuestWatch, questId)
+  end
+end
+
+local function retarget()
   lock, target = nil, nil
   if holding then holding = nil Core.Notify("hold", nil) end
   if Core.dest and Core.dest.source == "quest" then Core.dest = nil end
   QN.Update(true)
+end
+
+function QN.ToggleTrack(questId)
+  setTracked(questId, not QN.IsTracked(questId))
+  retarget()
+end
+
+-- every quest under this zone of the quest log on (or off)
+function QN.TrackRegion(region, on)
+  local zoneOf, q = regions(), questie()
+  for id in pairs(q and q.Log and q.Log.questLog_DO_NOT_MODIFY or {}) do
+    if (zoneOf[id] or Pick.OTHER_REGION) == region and QN.IsTracked(id) ~= on then setTracked(id, on) end
+  end
+  retarget()
 end
 
 -- follow this group member

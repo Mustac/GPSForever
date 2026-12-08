@@ -135,11 +135,18 @@ function InCombatLockdown() return stub.combat == true end
 -- secret values: stub.secrets[v] = true makes v count as hidden; reading it as a string then errors, as in the game
 stub.secrets = {}
 function issecretvalue(v) return stub.secrets[v] == true end
-stub.exists, stub.objects, stub.related = {}, {}, {}
+stub.exists, stub.objects, stub.related, stub.tracked = {}, {}, {}, {}
 function UnitExists(unit) return stub.exists[unit] == true or stub.guids[unit] ~= nil end
 function UnitIsGameObject(unit) return stub.objects[unit] == true end
 function UnitIsUnit(a, b) return a == b or (stub.same and stub.same[a] == b) or false end
-C_QuestLog = { UnitIsRelatedToActiveQuest = function(unit) return stub.related[unit] == true end }
+-- the quest log: stub.questLog = { {isHeader = true, title = "Elwynn Forest"}, {questID = 7}, ... }; tracking in stub.tracked
+C_QuestLog = {
+  UnitIsRelatedToActiveQuest = function(unit) return stub.related[unit] == true end,
+  GetNumQuestLogEntries = function() return #(stub.questLog or {}) end,
+  GetInfo = function(i) return (stub.questLog or {})[i] end,
+  AddQuestWatch = function(id) stub.tracked[id] = true; stub.watchCalls = (stub.watchCalls or 0) + 1 end,
+  RemoveQuestWatch = function(id) stub.tracked[id] = false; stub.watchCalls = (stub.watchCalls or 0) + 1 end,
+}
 stub.cvars = {}
 function GetCVar(name) return stub.cvars[name] end
 function SetCVar(name, value) stub.cvars[name] = tostring(value) end
@@ -164,7 +171,7 @@ function print(...) local t = {} for i = 1, select("#", ...) do t[i] = tostring(
 C_Timer = { After = function(_, fn) fn() end, NewTicker = function(_, fn) return { Cancel = function() end } end }
 C_Container = { GetItemCooldown = function() return 0, 0, 1 end }
 
-local PARENT = { [1429] = 1415, [1453] = 1415, [1415] = 947, [1414] = 947, [1411] = 1414, [1454] = 1414 }
+local PARENT = { [1429] = 1415, [1436] = 1415, [1453] = 1415, [1415] = 947, [1414] = 947, [1411] = 1414, [1454] = 1414 }
 local TYPE = { [947] = 1, [1414] = 2, [1415] = 2 }
 C_Map = {
   GetBestMapForUnit = function() return stub.map end,
@@ -175,7 +182,7 @@ C_Map = {
   GetUserWaypoint = function() return stub.waypoint end,
   SetUserWaypoint = function(p) stub.waypoint = p end,
   ClearUserWaypoint = function() stub.waypoint = nil end,
-  GetMapInfoAtPosition = function(id) return { mapID = 1429, mapType = 3 } end,
+  GetMapInfoAtPosition = function(id) return { mapID = stub.under or 1429, mapType = 3 } end,
 }
 function strsplit(sep, s)
   local out = {}

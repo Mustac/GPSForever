@@ -22,7 +22,7 @@
 
 With **Questie** installed, GPS Forever can lead you through your quests. Pick in the **Lead me to** list:
 
-- **Closest**: the nearest unfinished quest goal. **Tracked**: only quests you track. **Pick**: tick the quests you want. Or right-click a quest in Questie's tracker → "GPS Forever: lead me there".
+- **Closest**: the nearest unfinished quest goal. **Tracked**: only quests you track. The goals window lists all your quests by zone, with a tick on each quest and on each zone to track or untrack them in one click. Or right-click a quest in Questie's tracker → "GPS Forever: lead me there".
 - It **stays on one goal until it's done**. No jumping to another quest because you walked past it.
 - At the mobs you need, you're **in the hunting area**: the map shows where they spawn and their patrol paths, instead of an arrow spinning from one spawn to the next.
 - A **bouncing arrow** sits over the mobs, quest objects and vendors you still need, and over the quest giver when you're done.
@@ -43,7 +43,7 @@ Your pin goes away by itself when you **arrive**, when you were **logged off** l
 - `/gps 45 60`: pin in the zone you're in
 - `/gps clear`: stop navigation
 - `/gps avoid flight|boat|tram|hearth|teleport`
-- `/gps quest closest|tracked|pick|friend|off`
+- `/gps quest closest|tracked|friend|off`
 - `/gps pin arrive on|off`, `/gps pin offline <minutes>`, `/gps pin idle <minutes>` (0 = never)
 - `/gps options`, `/gps flights`, `/gps road on|off`, `/gps forget`, `/gps debug`
 
