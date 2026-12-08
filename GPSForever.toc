@@ -1,0 +1,34 @@
+## Interface: 16001
+## Title: |cffffd100GPS Forever|r
+## Notes: A GPS for Azeroth. Middle-click the map to set a pin (middle-click it again to remove it) and get a route with your flight paths, boats and roads: blue line on the map and minimap, 3D arrow, step by step. /gps
+## Author: Marijan
+## Version: 1.0.0
+## X-License: GPL-3.0-or-later
+## SavedVariables: GPSForeverDB
+## IconTexture: Interface\AddOns\GPSForever\Icon
+
+Libs\LibStub\LibStub.lua
+Libs\CallbackHandler-1.0\CallbackHandler-1.0.lua
+Libs\HereBeDragons\HereBeDragons-2.0.lua
+Libs\HereBeDragons\HereBeDragons-Pins-2.0.lua
+
+Geo.lua
+Graph.lua
+Route.lua
+Roads.lua
+Follow.lua
+QuestPick.lua
+Data\Exits.lua
+Data\Roads.lua
+Data\Transports.lua
+Data\Travel.lua
+Pos.lua
+Flights.lua
+Core.lua
+Arrow.lua
+MapLine.lua
+MiniDots.lua
+QuestNav.lua
+Sync.lua
+UI.lua
+QuestWindow.lua

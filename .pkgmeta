@@ -1,0 +1,13 @@
+package-as: GPSForever
+
+manual-changelog:
+  filename: CHANGELOG.md
+  markup-type: markdown
+
+ignore:
+  - README.md
+  - CHANGELOG.md
+  - tests
+  - tools
+  - art
+  - screenshots
