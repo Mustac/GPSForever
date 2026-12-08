@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- GPS Forever has its own pin now: middle-click, the pin key and `/gps x y` put a GPS Forever pin (its own picture) on the world map and the minimap, kept over a reload. The game's Ctrl-click pin still works; setting one replaces the other.
+
 ## 1.3.0
 
 - Dead: once you release, GPS Forever leads your ghost to your corpse (no flights, hearthstone or teleports). Alive again, it goes back to your pin or your quests.

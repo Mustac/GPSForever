@@ -135,11 +135,13 @@ return function(ns)
 
   it("slash commands work", function()
     SlashCmdList.GPSFOREVER("50 60")
-    assert_true(stub.waypoint ~= nil, "/gps x y sets a pin")
+    assert_true(GPSForeverDB.mine ~= nil, "/gps x y sets your pin")
+    assert_eq(ns.Core.dest.source, "pin")
     SlashCmdList.GPSFOREVER("avoid boat")
     assert_true(GPSForeverDB.avoid.boat, "avoid boat on")
     SlashCmdList.GPSFOREVER("clear")
-    assert_eq(stub.waypoint, nil)
+    assert_eq(GPSForeverDB.mine, nil)
+    assert_eq(ns.Core.dest, nil)
   end)
 
   it("real data: Stormwind to Booty Bay in under 0.3 s, using a flight or the roads", function()
@@ -407,9 +409,9 @@ return function(ns)
 
   it("quests: your own pin wins; modes switch by slash command", function()
     pin(1429, 0.2, 0.2)
-    assert_eq(ns.Core.dest.source, nil)
+    assert_eq(ns.Core.dest.source, "game")
     ns.QuestNav.Update(true)
-    assert_eq(ns.Core.dest.source, nil, "quest navigation waits while your pin is set")
+    assert_eq(ns.Core.dest.source, "game", "quest navigation waits while your pin is set")
     SlashCmdList.GPSFOREVER("clear")
     SlashCmdList.GPSFOREVER("quest closest")
     assert_eq(GPSForeverDB.quest.mode, "closest")
@@ -1086,9 +1088,10 @@ return function(ns)
     stub.cursor = { 0.5, 0.5 }
     up(sc, "LeftButton")
     assert_eq(stub.waypoint, nil)
-    -- middle click: the game's pin and our destination
+    -- middle click: GPS Forever's own pin (not the game's map pin) and our destination
     up(sc, "MiddleButton")
-    assert_true(stub.waypoint ~= nil, "game pin set")
+    assert_true(GPSForeverDB.mine ~= nil, "your pin set")
+    assert_eq(stub.waypoint, nil, "not the game's map pin")
     assert_true(ns.Core.dest ~= nil, "destination set")
     assert_near(ns.Core.dest.x, -500, 0.01)
     -- middle click somewhere else moves the pin
@@ -1098,7 +1101,7 @@ return function(ns)
     -- middle click on the pin (canvas 100 px wide: 0.05 away = 5 px) removes it
     stub.cursor = { 0.24, 0.32 }
     up(sc, "MiddleButton")
-    assert_eq(stub.waypoint, nil)
+    assert_eq(GPSForeverDB.mine, nil)
     assert_eq(ns.Core.dest, nil)
   end)
 
@@ -1191,7 +1194,7 @@ return function(ns)
     for _, l in ipairs(ns.Core.route.legs) do
       assert_true(l.mode == "walk" or l.mode == "boat" or l.mode == "zeppelin", "a ghost walks: " .. l.mode)
     end
-    assert_true(stub.waypoint ~= nil, "your pin stays on the map")
+    assert_true(GPSForeverDB.mine ~= nil, "your pin stays on the map")
     -- at the corpse: it stays the goal until you are alive
     stub.pos = { x = -300, y = -301, inst = 0 }
     stub.tick(0.3)
@@ -1217,6 +1220,57 @@ return function(ns)
     stub.ghost, stub.corpse = false, nil
     stub.tick(0.3)
     assert_eq(ns.Core.dest, nil, "nothing to go back to")
+  end)
+
+  it("own pin: drawn on the world map and the minimap; the game's map pin is a separate thing", function()
+    ns.Core.ClearDest()
+    stub.map = 1429
+    stub.pos = { x = -100, y = -100, inst = 0 }
+    WorldMapFrame:Show()
+    ns.Core.PinAt(1429, 0.6, 0.4)
+    local m = GPSForeverDB.mine
+    assert_true(m ~= nil and ns.Core.dest.source == "pin", "your pin leads")
+    assert_true(ns.MapLine.minePin and ns.MapLine.minePin:IsShown(), "drawn on the world map")
+    assert_true(ns.MapLine.minePin:GetTexture():find("Pin", 1, true) ~= nil, "with GPS Forever's own picture")
+    assert_true(ns.MiniDots.minePin and ns.MiniDots.minePin.__world, "on the minimap")
+    assert_near(ns.MiniDots.minePin.__world.x, -600, 0.01)
+    -- the game's map pin cleared somewhere else: your pin stays
+    stub.waypoint = nil
+    stub.fire("USER_WAYPOINT_UPDATED")
+    assert_eq(ns.Core.dest and ns.Core.dest.source, "pin", "your pin is not the game's pin")
+    -- /reload: it comes back
+    ns.Core.dest = nil
+    stub.fire("PLAYER_ENTERING_WORLD", false, true)
+    assert_eq(ns.Core.dest and ns.Core.dest.source, "pin", "back after a reload")
+    -- a Ctrl-click (the game's pin) replaces it: one pin at a time
+    pin(1429, 0.3, 0.3)
+    assert_eq(GPSForeverDB.mine, nil, "your pin gave way")
+    assert_eq(ns.Core.dest.source, "game")
+    assert_true(not ns.MapLine.minePin:IsShown(), "and is gone from the map")
+    -- and setting yours takes the game's pin away
+    ns.Core.PinAt(1429, 0.6, 0.4)
+    assert_eq(stub.waypoint, nil, "the game's pin gave way")
+    assert_eq(ns.Core.dest.source, "pin")
+    ns.Core.ClearDest()
+    assert_eq(GPSForeverDB.mine, nil)
+    WorldMapFrame:Hide()
+  end)
+
+  it("own pin: removed after being logged off longer than the setting, and when you arrive", function()
+    GPSForeverDB.pin.offline = 30
+    stub.pos = { x = -400, y = -400, inst = 0 }
+    ns.Core.PinAt(1429, 0.5, 0.5)
+    stub.tick(31)
+    stub.fire("PLAYER_LOGOUT")
+    stub.wall = stub.wall + 45 * 60
+    ns.Core.dest = nil
+    stub.fire("PLAYER_ENTERING_WORLD", true, false)
+    assert_eq(GPSForeverDB.mine, nil, "removed: off longer than 30 min")
+    assert_eq(ns.Core.dest, nil)
+    ns.Core.PinAt(1429, 0.5, 0.5)
+    stub.pos = { x = -500, y = -502, inst = 0 }
+    stub.tick(0.3)
+    assert_eq(GPSForeverDB.mine, nil, "arrived: gone")
   end)
 end)
 end

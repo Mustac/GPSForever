@@ -240,9 +240,9 @@ local function draw()
       end
     end
   end
-  -- the destination
+  -- the destination (your own pin draws itself: drawMine)
   local d = Core.dest
-  if d and d.inst == inst then
+  if d and d.inst == inst and d.source ~= "pin" then
     local x, y = Pos.ToMap(d.x, d.y, mapID)
     if inBox(x, y) then
       if not pin then
@@ -316,7 +316,33 @@ function M.drawHead()
 end
 
 -- never let a drawing error pass silently: WoW hides Lua errors by default
+-- your own GPS Forever pin (Pin.tga, the tip is the bottom centre), the same size on screen at any zoom
+local function drawMine()
+  local m = Core.MyPin and Core.MyPin()
+  if not m or not WorldMapFrame or not ensure() then
+    if M.minePin then M.minePin:Hide() end
+    return
+  end
+  local mapID = WorldMapFrame:GetMapID()
+  local x, y
+  if mapID and mapInstance(mapID) == m.inst then x, y = Pos.ToMap(m.x, m.y, mapID) end
+  if not M.minePin then
+    M.minePin = overlay:CreateTexture(nil, "OVERLAY", nil, 7)
+    M.minePin:SetTexture(PATH .. "Pin")
+  end
+  local w, h = overlay:GetWidth(), overlay:GetHeight()
+  if not (x and inBox(x, y) and w and w > 0) then M.minePin:Hide() return end
+  local cs = WorldMapFrame.ScrollContainer.GetCanvasScale and WorldMapFrame.ScrollContainer:GetCanvasScale() or 1
+  if not cs or cs <= 0 then cs = 1 end
+  local s = 34 / cs
+  M.minePin:SetSize(s, s)
+  M.minePin:ClearAllPoints()
+  M.minePin:SetPoint("BOTTOM", overlay, "TOPLEFT", x * w, -y * h - s * 0.05)
+  M.minePin:Show()
+end
+
 function M.Redraw()
+  pcall(drawMine)
   local ok, err = pcall(draw)
   if not ok then
     M.why = "error: " .. tostring(err)
@@ -351,7 +377,7 @@ Core.Register(function(event, r)
     M.Redraw()
   elseif event == "cleared" or event == "noroute" then
     M.SetRoute(nil)
-  elseif event == "style" or event == "hold" or event == "questmode" then
+  elseif event == "style" or event == "hold" or event == "questmode" or event == "pin" then
     M.Redraw()
   elseif event == "questlist" then
     -- only when the hunting area changed (quest updates come often)

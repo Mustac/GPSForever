@@ -305,11 +305,16 @@ function Core.SetDest(x, y, inst, zones, name, mapID, mx, my, extra)
 end
 
 function Core.ClearDest(silentPin)
-  if Core.dest and Core.dest.source == "corpse" then Core.corpseOff, Core.beforeDeath = true, nil end
+  local d = Core.dest
+  if d and d.source == "corpse" then Core.corpseOff, Core.beforeDeath = true, nil end
   Core.dest, Core.route, Core.state = nil, nil, nil
-  if not silentPin and C_Map.HasUserWaypoint and C_Map.HasUserWaypoint() then
-    Core.ignoreClear = true
-    C_Map.ClearUserWaypoint()
+  -- the pins go too (yours and the game's), unless asked to keep them; quest navigation never removes them
+  if not silentPin and not (d and (d.source == "quest" or d.source == "corpse")) then
+    if GPSForeverDB and GPSForeverDB.mine then GPSForeverDB.mine = nil; notify("pin") end
+    if C_Map.HasUserWaypoint and C_Map.HasUserWaypoint() then
+      Core.ignoreClear = true
+      C_Map.ClearUserWaypoint()
+    end
   end
   notify("cleared")
 end
@@ -318,7 +323,8 @@ local function onWaypoint()
   if Core.ignoreClear then Core.ignoreClear = false end
   if Core.dest and Core.dest.source == "corpse" then return end -- dead: the pin is read again once you are alive
   if not C_Map.HasUserWaypoint() then
-    if Core.dest then Core.ClearDest(true) end
+    -- the game's map pin is gone: only a route to it stops (your own GPS Forever pin is a separate thing)
+    if Core.dest and Core.dest.source == "game" then Core.ClearDest(true) end
     return
   end
   local p = C_Map.GetUserWaypoint()
@@ -326,29 +332,61 @@ local function onWaypoint()
   local x, y, inst = Pos.FromMap(p.uiMapID, p.position.x, p.position.y)
   if not x then return end
   local d = Core.dest
-  if d and d.inst == inst and math.abs(d.x - x) < 1 and math.abs(d.y - y) < 1 then return end
-  Core.SetDest(x, y, inst, Pos.ZonesAt(p.uiMapID, p.position.x, p.position.y), nil, p.uiMapID, p.position.x, p.position.y)
+  if d and d.source == "game" and d.inst == inst and math.abs(d.x - x) < 1 and math.abs(d.y - y) < 1 then return end
+  -- one pin at a time: a Ctrl-click (the game's pin) replaces yours
+  if GPSForeverDB and GPSForeverDB.mine then GPSForeverDB.mine = nil; notify("pin") end
+  Core.SetDest(x, y, inst, Pos.ZonesAt(p.uiMapID, p.position.x, p.position.y), nil, p.uiMapID, p.position.x, p.position.y,
+    { source = "game" })
 end
 
--- put the game's own pin on a map point (so /gps x y shows on the map too)
+-- your own pin (asked 8 Dec "we do not have custom pin, we use that map's pin"): GPS Forever's pin, drawn by
+-- MapLine and MiniDots, saved in GPSForeverDB.mine = {x, y, inst, zones = {list}, map, mx, my}. Middle-click,
+-- the pin key and /gps x y put it; a Ctrl-click (the game's own map pin) replaces it, and the other way round.
+function Core.MyPin() return GPSForeverDB and GPSForeverDB.mine end
+
+function Core.FollowMine()
+  local m = Core.MyPin()
+  if not m then return end
+  local zs = {}
+  for _, z in ipairs(m.zones or {}) do zs[z] = true end
+  Core.SetDest(m.x, m.y, m.inst, zs, "your pin", m.map, m.mx, m.my, { source = "pin" })
+end
+
 function Core.PinAt(mapID, x01, y01)
-  C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(mapID, x01, y01))
-  if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then C_SuperTrack.SetSuperTrackedUserWaypoint(true) end
-  onWaypoint()
+  local x, y, inst = Pos.FromMap(mapID, x01, y01)
+  if not x then return end
+  local zl = {}
+  for z in pairs(Pos.ZonesAt(mapID, x01, y01)) do zl[#zl + 1] = z end
+  GPSForeverDB.mine = { x = x, y = y, inst = inst, zones = zl, map = mapID, mx = x01, my = y01 }
+  if C_Map.HasUserWaypoint and C_Map.HasUserWaypoint() then
+    Core.ignoreClear = true
+    C_Map.ClearUserWaypoint()
+  end
+  notify("pin")
+  if Core.dest and Core.dest.source == "corpse" then
+    Core.beforeDeath = { source = "pin" } -- dead: it leads there once you are alive
+    return
+  end
+  Core.FollowMine()
 end
 
 -- middle-click on the world map: on (or right next to) the pin removes it, anywhere else puts the pin there.
 -- pxWide = how many screen pixels the whole map is wide right now (for "next to the pin")
 Core.PIN_HIT = 14
 function Core.RemovePin()
+  if GPSForeverDB.mine then GPSForeverDB.mine = nil; notify("pin") end
   if C_Map.HasUserWaypoint and C_Map.HasUserWaypoint() then
     Core.ignoreClear = true
     C_Map.ClearUserWaypoint()
   end
-  if Core.dest and Core.dest.source ~= "quest" then Core.ClearDest(true) end
+  local b = Core.beforeDeath
+  if b and (b.source == "pin" or b.source == "game") then Core.beforeDeath = nil end
+  if Core.dest and (Core.dest.source == "pin" or Core.dest.source == "game") then Core.ClearDest(true) end
 end
 
 local function pinWorld()
+  local m = Core.MyPin()
+  if m then return m.x, m.y, m.inst end
   if C_Map.HasUserWaypoint and C_Map.HasUserWaypoint() then
     local p = C_Map.GetUserWaypoint()
     if p and p.uiMapID and p.position then
@@ -421,9 +459,13 @@ local function checkOffline()
   local off = p.offline or 0
   if off <= 0 or not p.seen or not time then return end
   local gone = time() - p.seen
-  if gone > off * 60 and C_Map.HasUserWaypoint and C_Map.HasUserWaypoint() then
-    Core.ignoreClear = true
-    C_Map.ClearUserWaypoint()
+  local mine = GPSForeverDB.mine ~= nil
+  if gone > off * 60 and (mine or (C_Map.HasUserWaypoint and C_Map.HasUserWaypoint())) then
+    if mine then GPSForeverDB.mine = nil; notify("pin") end
+    if C_Map.HasUserWaypoint and C_Map.HasUserWaypoint() then
+      Core.ignoreClear = true
+      C_Map.ClearUserWaypoint()
+    end
     if Core.dest and Core.dest.source ~= "quest" then Core.ClearDest(true) end
     Core.Print(("your old pin was removed: you were logged off %s (/gps options)"):format(minutesText(math.floor(gone / 60))))
   end
@@ -440,7 +482,9 @@ local function watchDeath()
     local back = Core.beforeDeath
     Core.beforeDeath, Core.dest, Core.route, Core.state = nil, nil, nil, nil
     notify("cleared")
-    if back and back.source ~= "quest" then
+    if back and back.source == "pin" then
+      Core.FollowMine() -- (if you removed it while dead: nothing)
+    elseif back and back.source ~= "quest" then
       if C_Map.HasUserWaypoint and C_Map.HasUserWaypoint() then onWaypoint()
       else Core.dest = back; Core.Reroute("force") end
     elseif ns.QuestNav and ns.QuestNav.Update then
@@ -585,7 +629,10 @@ local function slash(msg)
     local pos = Pos.Player()
     local wp = C_Map.HasUserWaypoint and C_Map.HasUserWaypoint() and C_Map.GetUserWaypoint()
     Core.Print(("you: %s"):format(pos and ("%.0f, %.0f on %d, map %s"):format(pos.x, pos.y, pos.inst, tostring(pos.map)) or "no position"))
-    Core.Print(("game pin: %s"):format(wp and ("map %d at %.1f, %.1f"):format(wp.uiMapID, wp.position.x * 100, wp.position.y * 100) or "none (middle-click the world map)"))
+    local mine = GPSForeverDB.mine
+    Core.Print(("your pin: %s"):format(mine and ("map %s at %.1f, %.1f"):format(tostring(mine.map), (mine.mx or 0) * 100, (mine.my or 0) * 100)
+      or "none (middle-click the world map)"))
+    Core.Print(("game pin: %s"):format(wp and ("map %d at %.1f, %.1f"):format(wp.uiMapID, wp.position.x * 100, wp.position.y * 100) or "none"))
     local zl = {}
     for z in pairs(Core.dest and Core.dest.zones or {}) do zl[#zl + 1] = (ns.ZONE_NAMES and ns.ZONE_NAMES[z] or "?") .. " " .. z end
     Core.Print(("destination: %s"):format(Core.dest and ("%.0f, %.0f on %d (map %s; zones: %s)"):format(Core.dest.x, Core.dest.y,
@@ -649,6 +696,7 @@ f:SetScript("OnEvent", function(_, event, a1, a2, a3)
       hearthCast = nil
       C_Timer.After(2, saveHearth)
     end
+    if not Core.dest and GPSForeverDB.mine then Core.FollowMine() end
     if C_Map.HasUserWaypoint and C_Map.HasUserWaypoint() and not Core.dest then onWaypoint() end
     if Core.dest then Core.pending = true end
   elseif event == "USER_WAYPOINT_UPDATED" then
@@ -662,7 +710,7 @@ f:SetScript("OnEvent", function(_, event, a1, a2, a3)
   elseif event == "PLAYER_LOGOUT" then
     if Core.roads then Roads.Prune(Core.roads) end
     if GPSForeverDB then
-      local up = ownPin() or (C_Map.HasUserWaypoint and C_Map.HasUserWaypoint())
+      local up = ownPin() or GPSForeverDB.mine or (C_Map.HasUserWaypoint and C_Map.HasUserWaypoint())
       GPSForeverDB.pin.seen = up and time and time() or nil
     end
   end

@@ -181,6 +181,27 @@ function D.SetRoute(route)
   if route then D.Place(true) end
 end
 
+-- your own GPS Forever pin on the minimap (at the edge while it is further away than the minimap shows)
+local PIN_REF = "GPSForeverPin"
+function D.ShowMine()
+  local m = Core.MyPin and Core.MyPin()
+  if not m then
+    if D.minePin then Pins:RemoveMinimapIcon(PIN_REF, D.minePin); D.minePin:Hide() end
+    return
+  end
+  if not D.minePin then
+    local f = CreateFrame("Frame", nil, Minimap)
+    f:SetSize(18, 18)
+    f:SetFrameLevel((Minimap:GetFrameLevel() or 1) + 6)
+    local t = f:CreateTexture(nil, "OVERLAY")
+    t:SetTexture("Interface\\AddOns\\GPSForever\\Pin")
+    t:SetAllPoints()
+    D.minePin = f
+  end
+  Pins:AddMinimapIconWorld(PIN_REF, D.minePin, m.inst, m.x, m.y, true)
+  D.minePin:Show()
+end
+
 Core.Register(function(event, route)
   if event == "route" then
     D.SetRoute(route)
@@ -191,7 +212,9 @@ Core.Register(function(event, route)
   elseif event == "style" and Core.route then
     D.DrawLines()
   end
+  if event == "pin" or event == "cleared" or event == "route" then pcall(D.ShowMine) end
 end)
+Core.OnLogin(function() pcall(D.ShowMine) end)
 
 local ticker = CreateFrame("Frame")
 local acc, redraw = 0, 0
