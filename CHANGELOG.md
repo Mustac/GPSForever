@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.0
 
 - Tracked mode: the goals window lists every quest under its zone with a tick to track or untrack it; a tick on the zone tracks or untracks all its quests. Pick mode is gone (it is now part of Tracked).
 - A pin near a zone border no longer sends the route into the next zone and back (the pin now also counts for the zone it stands in).
