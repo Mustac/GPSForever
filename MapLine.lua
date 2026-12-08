@@ -548,10 +548,15 @@ local clickHooked
 local function hookClicks()
   if clickHooked or not WorldMapFrame or not WorldMapFrame.ScrollContainer then return end
   clickHooked = true
-  -- Esc closes the world map (asked 8 Dec): the game closes every frame named in UISpecialFrames on Esc
-  local listed = false
-  for _, n in ipairs(UISpecialFrames) do if n == "WorldMapFrame" then listed = true end end
-  if not listed then tinsert(UISpecialFrames, "WorldMapFrame") end
+  -- Esc closes the world map (asked 8 Dec). NOT by putting it on UISpecialFrames (1.4.0 dev did): an addon's
+  -- entry there taints the game's own closing pass, the map holds protected pins, so its Hide was blocked and
+  -- Esc stopped closing it at all (9 Dec; OpenMap documents the same bug). Instead: after the game's pass,
+  -- if the map is still open and we're out of combat, close it as a panel.
+  if type(CloseSpecialWindows) == "function" then
+    hooksecurefunc("CloseSpecialWindows", function()
+      if WorldMapFrame:IsShown() and not InCombatLockdown() then HideUIPanel(WorldMapFrame) end
+    end)
+  end
   WorldMapFrame.ScrollContainer:HookScript("OnMouseUp", function(_, button)
     if button == "MiddleButton" then middleClick() end
   end)

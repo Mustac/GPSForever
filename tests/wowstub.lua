@@ -106,6 +106,8 @@ GameTooltip = newObject("GameTooltip")
 DEFAULT_CHAT_FRAME = { AddMessage = function(_, msg) stub.printed[#stub.printed + 1] = msg end }
 SlashCmdList = {}
 UISpecialFrames = {}
+function CloseSpecialWindows() stub.closedSpecial = (stub.closedSpecial or 0) + 1 end
+function HideUIPanel(f) stub.hidPanel = f if f then f:Hide() end end
 tinsert = table.insert
 function GameTooltip_Hide() end
 function GetCursorPosition() return 0, 0 end

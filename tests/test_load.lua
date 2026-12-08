@@ -1274,9 +1274,18 @@ return function(ns)
   end)
 
   it("the world map closes with Esc; the pin key button keeps clear of the map's own icons and can be dragged", function()
-    local found = false
-    for _, n in ipairs(UISpecialFrames) do if n == "WorldMapFrame" then found = true end end
-    assert_true(found, "Esc closes the world map")
+    -- never on UISpecialFrames: an addon's entry there taints the game's own closing, and the map's Hide is blocked
+    for _, n in ipairs(UISpecialFrames) do assert_true(n ~= "WorldMapFrame", "WorldMapFrame must not be in UISpecialFrames") end
+    -- Esc: left open after the game's pass, out of combat it is closed as a panel
+    WorldMapFrame:Show(); stub.hidPanel = nil
+    CloseSpecialWindows()
+    assert_eq(stub.hidPanel, WorldMapFrame, "Esc closes the world map")
+    assert_true(not WorldMapFrame:IsShown())
+    -- in combat it is left to the game
+    WorldMapFrame:Show(); stub.hidPanel = nil; stub.combat = true
+    CloseSpecialWindows()
+    assert_eq(stub.hidPanel, nil, "not touched in combat")
+    stub.combat = false; WorldMapFrame:Hide()
     local b, sc = ns.MapLine.keyButton, WorldMapFrame.ScrollContainer
     ns.MapLine.PlaceKeyButton()
     local p = b:GetPointArgs()
