@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.3.0
 
 - Dead: once you release, GPS Forever leads your ghost to your corpse (no flights, hearthstone or teleports). Alive again, it goes back to your pin or your quests.
 
