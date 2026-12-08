@@ -1337,6 +1337,33 @@ return function(ns)
     SlashCmdList.GPSFOREVER("quest off")
   end)
 
+  it("quests: every 30 s a goal that is now much closer takes over from the locked one (not one you clicked)", function()
+    local log = stub.questie.modules.QuestLogCache.questLog_DO_NOT_MODIFY
+    ns.Core.ClearDest()
+    stub.questie.quest.IsComplete = function() return 0 end
+    log[8] = nil
+    stub.pos = { x = -480, y = -480, inst = 0 }
+    SlashCmdList.GPSFOREVER("quest closest")
+    log[8] = { title = "Supplies" }
+    stub.questie.update(8, 1, 0)
+    ns.QuestNav.FreshPick(); ns.QuestNav.Update(true)
+    assert_eq(ns.Core.dest and ns.Core.dest.label, "Click Supply Crate for Crate of Supplies (0/1)", "on the crate")
+    -- you walk off toward the boars: the crate stays the goal for now
+    stub.pos = { x = -560, y = -560, inst = 0 }
+    stub.tick(0.6)
+    stub.tick(20)
+    assert_eq(ns.Core.dest and ns.Core.dest.label, "Click Supply Crate for Crate of Supplies (0/1)", "locked for now")
+    stub.tick(11)
+    assert_eq(ns.Core.dest and ns.Core.dest.label, "Kill Mottled Boar (3/8)", "30 s on: the closer goal")
+    -- a goal you clicked yourself stays
+    ns.QuestNav.Go(8, 1)
+    assert_eq(ns.Core.dest and ns.Core.dest.label, "Click Supply Crate for Crate of Supplies (0/1)", "clicked")
+    stub.tick(31)
+    assert_eq(ns.Core.dest and ns.Core.dest.label, "Click Supply Crate for Crate of Supplies (0/1)", "kept")
+    log[8] = nil
+    SlashCmdList.GPSFOREVER("quest off")
+  end)
+
   it("goals window: dragging its header or a line moves the window (a click still does its job); not in combat", function()
     SlashCmdList.GPSFOREVER("quest closest")
     local W = ns.QuestWindow

@@ -872,11 +872,37 @@ end
 -- a fresh pick (asked 8 Dec: "when I take new quest, finish it, turn it, it should recalculate closest one"): the
 -- goal lock and "keep the current goal" are dropped once, so the closest goal is chosen again
 local function freshPick()
-  lock, target = nil, nil
+  lock, target, QN.chosen = nil, nil, nil
   if holding then holding = nil; Core.Notify("hold", nil) end
   if Core.dest and Core.dest.source == "quest" then Core.dest = nil end
 end
 QN.FreshPick = freshPick
+
+-- every RECHECK seconds (asked 9 Dec): if another goal is now clearly closer than the one we are locked on, go
+-- there instead. Not a goal you clicked, not while waiting at a goal or in its hunting area, not following a friend.
+-- "Clearly": nearer than 85% of the way to the current goal, less 20 yd, so two goals about as far don't flip-flop.
+QN.RECHECK = 30
+function QN.Recheck()
+  if not GPSForeverDB then return false end
+  local d = db()
+  if d.mode == "off" or d.mode == "friend" or holding or not target or not questie() or manualPin() then return false end
+  local c = QN.chosen
+  if c and lock and c.quest == lock.quest and c.goal == lock.goal then return false end
+  local pos = Pos.Player()
+  if not pos then return false end
+  local t = Pick.Pick(questList(), pos,
+    { mode = d.mode, quest = d.quest, objective = d.objective, visited = visited, now = GetTime() })
+  if not t or (t.questId == target.questId and t.goal == target.goal) then return false end
+  local Dist = ns.Geo.Dist
+  local now = t.inst == pos.inst and Dist(pos.x, pos.y, t.x, t.y) or math.huge
+  local cur = target.inst == pos.inst and Dist(pos.x, pos.y, target.x, target.y) or math.huge
+  if now < cur * 0.85 - 20 then
+    freshPick()
+    QN.Update(true)
+    return true
+  end
+  return false
+end
 local newQuest            -- {id, untilT}: a quest you just took that Questie doesn't know yet
 local completeSeen = {}   -- quests already complete at the last look (a quest turning complete re-picks)
 
@@ -1051,6 +1077,7 @@ end
 function QN.Go(questId, goal)
   if db().mode == "off" then db().mode = "closest" end
   lock = { quest = questId, goal = goal }
+  QN.chosen = { quest = questId, goal = goal }
   target = nil
   if holding then holding = nil Core.Notify("hold", nil) end
   if Core.dest and Core.dest.source == "quest" then Core.dest = nil end
@@ -1299,8 +1326,13 @@ f:SetScript("OnEvent", function(_, event, a1, a2)
   end
 end)
 
-local acc, softAcc, sweepAcc = 0, 0, 0
+local acc, softAcc, sweepAcc, recheckAcc = 0, 0, 0, 0
 f:SetScript("OnUpdate", function(_, e)
+  recheckAcc = recheckAcc + e
+  if recheckAcc >= QN.RECHECK then
+    recheckAcc = 0
+    QN.Recheck()
+  end
   softAcc = softAcc + e
   if softAcc >= 0.12 then
     softAcc = 0
