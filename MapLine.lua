@@ -459,6 +459,15 @@ local function stopCapture()
   keyLabel()
 end
 
+-- where the pin key button sits: your dragged spot, or the top-left corner right of the round icon column that
+-- map addons put at the map's left edge (8 Dec: the text ran over those icons)
+function M.PlaceKeyButton()
+  if not keyBtn then return end
+  local pos = GPSForeverDB.pinKeyPos
+  keyBtn:ClearAllPoints()
+  keyBtn:SetPoint("TOPLEFT", WorldMapFrame.ScrollContainer, "TOPLEFT", pos and pos[1] or 64, pos and pos[2] or -8)
+end
+
 local function buildKey()
   pinBtn = CreateFrame("Button", "GPSForeverPinKey", UIParent)
   pinBtn:Hide()
@@ -470,7 +479,18 @@ local function buildKey()
   keyBtn = CreateFrame("Button", nil, sc, "BackdropTemplate")
   M.keyButton = keyBtn
   keyBtn:SetSize(110, 20)
-  keyBtn:SetPoint("TOPLEFT", sc, "TOPLEFT", 6, -6)
+  M.PlaceKeyButton()
+  -- drag it anywhere on the map (map addons put their own buttons in different places); the spot is remembered
+  keyBtn:SetMovable(true)
+  keyBtn:RegisterForDrag("LeftButton")
+  keyBtn:SetScript("OnDragStart", function(self) self.dragging = true; self:StartMoving() end)
+  keyBtn:SetScript("OnDragStop", function(self)
+    self:StopMovingOrSizing()
+    self.dragging = false
+    local x, y = (self:GetLeft() or 0) - (sc:GetLeft() or 0), (self:GetTop() or 0) - (sc:GetTop() or 0)
+    GPSForeverDB.pinKeyPos = { math.floor(x + 0.5), math.floor(y + 0.5) }
+    M.PlaceKeyButton()
+  end)
   keyBtn:SetFrameLevel((sc:GetFrameLevel() or 0) + 2200)
   if keyBtn.SetBackdrop then
     keyBtn:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
@@ -508,6 +528,7 @@ local function buildKey()
     GameTooltip:AddLine("Click, then press a key. While the map is open, that key puts your pin where the mouse is, or removes it when the mouse is on your pin.", 0.8, 0.8, 0.8, true)
     GameTooltip:AddLine("With the map closed the key does its normal job.", 0.8, 0.8, 0.8, true)
     GameTooltip:AddLine("Right-click: no pin key", 0.18, 0.55, 1.0)
+    GameTooltip:AddLine("Drag: move this button", 0.18, 0.55, 1.0)
     GameTooltip:Show()
   end)
   keyBtn:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -527,6 +548,10 @@ local clickHooked
 local function hookClicks()
   if clickHooked or not WorldMapFrame or not WorldMapFrame.ScrollContainer then return end
   clickHooked = true
+  -- Esc closes the world map (asked 8 Dec): the game closes every frame named in UISpecialFrames on Esc
+  local listed = false
+  for _, n in ipairs(UISpecialFrames) do if n == "WorldMapFrame" then listed = true end end
+  if not listed then tinsert(UISpecialFrames, "WorldMapFrame") end
   WorldMapFrame.ScrollContainer:HookScript("OnMouseUp", function(_, button)
     if button == "MiddleButton" then middleClick() end
   end)

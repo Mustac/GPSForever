@@ -1272,5 +1272,27 @@ return function(ns)
     stub.tick(0.3)
     assert_eq(GPSForeverDB.mine, nil, "arrived: gone")
   end)
+
+  it("the world map closes with Esc; the pin key button keeps clear of the map's own icons and can be dragged", function()
+    local found = false
+    for _, n in ipairs(UISpecialFrames) do if n == "WorldMapFrame" then found = true end end
+    assert_true(found, "Esc closes the world map")
+    local b, sc = ns.MapLine.keyButton, WorldMapFrame.ScrollContainer
+    ns.MapLine.PlaceKeyButton()
+    local p = b:GetPointArgs()
+    assert_eq(p[1], "TOPLEFT"); assert_eq(p[2], sc)
+    assert_true(p[4] >= 60, "right of the round icon column at the map's left edge: x " .. tostring(p[4]))
+    -- dragged somewhere else: remembered
+    b.GetLeft = function() return 300 end
+    b.GetTop = function() return -40 end
+    b:GetScript("OnDragStart")(b)
+    b:GetScript("OnDragStop")(b)
+    assert_eq(GPSForeverDB.pinKeyPos and GPSForeverDB.pinKeyPos[1], 300)
+    assert_eq(GPSForeverDB.pinKeyPos[2], -40)
+    p = b:GetPointArgs()
+    assert_eq(p[4], 300); assert_eq(p[5], -40)
+    b.GetLeft, b.GetTop = nil, nil
+    GPSForeverDB.pinKeyPos = nil
+  end)
 end)
 end

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Esc closes the world map.
+- The "Pin key" button on the map sits clear of the map's own round buttons, and you can drag it anywhere (it remembers the spot).
 - GPS Forever has its own pin now: middle-click, the pin key and `/gps x y` put a GPS Forever pin (its own picture) on the world map and the minimap, kept over a reload. The game's Ctrl-click pin still works; setting one replaces the other.
 
 ## 1.3.0
