@@ -157,6 +157,44 @@ return function(ns)
     assert_true(dt < 0.3, "took " .. dt)
   end)
 
+  it("on a flight: a pin set in the air is planned from where you land; the flight is step 1", function()
+    local sw, rp = ns.TAXI[2], ns.TAXI[16]
+    stub.pos = { x = sw[2], y = sw[3], inst = 0 }
+    stub.allTaxi = { { nodeID = 2, slotIndex = 1, state = Enum.FlightPathState.Current },
+      { nodeID = 16, slotIndex = 2, state = Enum.FlightPathState.Reachable } }
+    TakeTaxiNode(2)                                   -- at the Stormwind flight master: fly to Refuge Pointe
+    stub.onTaxi = true
+    stub.tick(0.3)
+    stub.pos = { x = (sw[2] + rp[2]) / 2, y = (sw[3] + rp[3]) / 2, inst = 0 } -- half way, over the mountains
+    ns.Core.SetDest(rp[2] + 60, rp[3] + 60, 0, { [1417] = true }, "pin")
+    local r = ns.Core.route
+    assert_true(r ~= nil, "route found")
+    local m = {}
+    for i, l in ipairs(r.legs) do m[i] = l.mode .. ":" .. l.text end
+    local joined = table.concat(m, " | ")
+    assert_eq(r.legs[1].mode, "flight", joined)
+    assert_true(r.legs[1].text:find("Refuge Pointe", 1, true) ~= nil, "flying to where you land: " .. joined)
+    assert_eq(r.legs[2].mode, "walk", "then walk from the landing: " .. joined)
+    assert_eq(#r.legs, 2, joined)
+    -- landed: planned again from the ground
+    stub.onTaxi = false
+    stub.pos = { x = rp[2], y = rp[3], inst = 0 }
+    stub.map = 1417
+    stub.tick(0.3)
+    assert_eq(ns.Core.route.legs[1].mode, "walk")
+    stub.map = 1453
+    -- in the air without knowing where to: no route from the sky, the arrow just says you're flying
+    stub.onTaxi = true
+    stub.tick(0.3)
+    GPSForeverDB.flights.flying = nil
+    ns.Core.SetDest(sw[2], sw[3], 0, { [1453] = true }, "pin")
+    assert_eq(ns.Core.route, nil, "nothing planned from mid-air")
+    stub.onTaxi = false
+    stub.allTaxi = nil
+    stub.tick(0.3)
+    ns.Core.ClearDest()
+  end)
+
   it("real data: Stormwind to Orgrimmar crosses the sea by boat", function()
     local og = ns.TAXI[23]
     GPSForeverDB.avoid.boat = nil
@@ -1092,6 +1130,43 @@ return function(ns)
     assert_true(d.zones[1436], "Westfall: the map it was put on")
     stub.under = nil
     ns.Core.ClearDest()
+  end)
+
+  it("pin key: set it with the button on the map; while the map is open it puts or removes your pin at the mouse", function()
+    ns.Core.ClearDest()
+    local M = ns.MapLine
+    local b = M.keyButton
+    assert_true(b ~= nil, "a pin key button on the map")
+    GPSForeverDB.pinKey = nil
+    b:Click("LeftButton")                           -- waiting for a key
+    assert_true(b.fs:GetText():find("Press a key", 1, true) ~= nil, b.fs:GetText())
+    b:GetScript("OnKeyDown")(b, "LSHIFT")           -- modifiers alone don't count
+    b:GetScript("OnKeyDown")(b, "Q")
+    assert_eq(GPSForeverDB.pinKey, "Q")
+    assert_true(b.fs:GetText():find("Q", 1, true) ~= nil, b.fs:GetText())
+    -- the map opens: the key works only now
+    WorldMapFrame:Show()
+    WorldMapFrame:GetScript("OnShow")(WorldMapFrame)
+    assert_eq(stub.overrides.Q, "GPSForeverPinKey", "Q is the pin key while the map is open")
+    local sc = WorldMapFrame.ScrollContainer
+    sc.GetNormalizedCursorPosition = function() return 0.4, 0.6 end
+    sc.IsMouseOver = function() return true end
+    _G.GPSForeverPinKey:Click()
+    assert_true(ns.Core.dest ~= nil, "pin set at the mouse")
+    assert_near(ns.Core.dest.x, -400, 0.01)
+    _G.GPSForeverPinKey:Click()                       -- again on the pin: removed
+    assert_eq(ns.Core.dest, nil)
+    sc.IsMouseOver = function() return false end
+    _G.GPSForeverPinKey:Click()                       -- the mouse is not on the map: nothing
+    assert_eq(ns.Core.dest, nil)
+    -- the map closes: the key is yours again
+    WorldMapFrame:GetScript("OnHide")(WorldMapFrame)
+    assert_eq(stub.overrides.Q, nil)
+    -- right-click the button: no pin key
+    b:Click("RightButton")
+    assert_eq(GPSForeverDB.pinKey, nil)
+    sc.IsMouseOver = nil
+    WorldMapFrame:Hide()
   end)
 end)
 end

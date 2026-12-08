@@ -400,6 +400,103 @@ function M.pinHandler(pin, action, button)
   return true
 end
 
+-- the pin key (asked 8 Dec): a key of your choice that, while the world map is open, puts your pin at the mouse
+-- (or removes it when the mouse is on it). Set with the small button on the map; it is an override binding that
+-- only exists while the map is open, so the key keeps its own job the rest of the time.
+local pinBtn, keyBtn, capturing
+local MODIFIER = { LSHIFT = true, RSHIFT = true, LCTRL = true, RCTRL = true, LALT = true, RALT = true,
+  LMETA = true, RMETA = true, UNKNOWN = true }
+
+local function keyLabel()
+  if not keyBtn then return end
+  local k = GPSForeverDB.pinKey
+  keyBtn.fs:SetText(capturing and "|cffffd100Press a key...|r  (Esc: cancel)"
+    or (k and ("Pin key: |cffffffff" .. k .. "|r") or "Pin key: |cff9d9d9dclick to set|r"))
+  keyBtn:SetWidth(math.max(90, (keyBtn.fs:GetStringWidth() or 80) + 16))
+end
+
+local function applyKey()
+  if not pinBtn or InCombatLockdown() then M.keyPending = true return end
+  M.keyPending = nil
+  ClearOverrideBindings(pinBtn)
+  local k = GPSForeverDB.pinKey
+  if k and WorldMapFrame:IsShown() then SetOverrideBindingClick(pinBtn, true, k, "GPSForeverPinKey") end
+end
+M.ApplyKey = applyKey
+
+local function stopCapture()
+  capturing = false
+  if keyBtn then
+    keyBtn:EnableKeyboard(false)
+    if keyBtn.SetPropagateKeyboardInput then pcall(keyBtn.SetPropagateKeyboardInput, keyBtn, true) end
+  end
+  keyLabel()
+end
+
+local function buildKey()
+  pinBtn = CreateFrame("Button", "GPSForeverPinKey", UIParent)
+  pinBtn:Hide()
+  pinBtn:SetScript("OnClick", function()
+    if WorldMapFrame:IsShown() and WorldMapFrame.ScrollContainer:IsMouseOver() then middleClick() end
+  end)
+
+  local sc = WorldMapFrame.ScrollContainer
+  keyBtn = CreateFrame("Button", nil, sc, "BackdropTemplate")
+  M.keyButton = keyBtn
+  keyBtn:SetSize(110, 20)
+  keyBtn:SetPoint("TOPLEFT", sc, "TOPLEFT", 6, -6)
+  keyBtn:SetFrameLevel((sc:GetFrameLevel() or 0) + 2200)
+  if keyBtn.SetBackdrop then
+    keyBtn:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
+    keyBtn:SetBackdropColor(0.06, 0.07, 0.09, 0.85)
+    keyBtn:SetBackdropBorderColor(0.82, 0.68, 0.45, 0.9)
+  end
+  keyBtn.fs = keyBtn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  keyBtn.fs:SetPoint("CENTER")
+  keyBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  keyBtn:SetScript("OnClick", function(self, button)
+    if button == "RightButton" then
+      GPSForeverDB.pinKey = nil
+      stopCapture()
+      applyKey()
+      return
+    end
+    if InCombatLockdown() then Core.Print("set the pin key after combat") return end
+    capturing = not capturing
+    self:EnableKeyboard(capturing)
+    if self.SetPropagateKeyboardInput then pcall(self.SetPropagateKeyboardInput, self, not capturing) end
+    keyLabel()
+  end)
+  keyBtn:SetScript("OnKeyDown", function(_, key)
+    if not capturing or MODIFIER[key] then return end
+    if key ~= "ESCAPE" then
+      local mod = (IsAltKeyDown() and "ALT-" or "") .. (IsControlKeyDown() and "CTRL-" or "") .. (IsShiftKeyDown() and "SHIFT-" or "")
+      GPSForeverDB.pinKey = mod .. key
+    end
+    stopCapture()
+    applyKey()
+  end)
+  keyBtn:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
+    GameTooltip:AddLine("GPS Forever: pin key", 1, 1, 1)
+    GameTooltip:AddLine("Click, then press a key. While the map is open, that key puts your pin where the mouse is, or removes it when the mouse is on your pin.", 0.8, 0.8, 0.8, true)
+    GameTooltip:AddLine("With the map closed the key does its normal job.", 0.8, 0.8, 0.8, true)
+    GameTooltip:AddLine("Right-click: no pin key", 0.18, 0.55, 1.0)
+    GameTooltip:Show()
+  end)
+  keyBtn:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  keyLabel()
+
+  WorldMapFrame:HookScript("OnShow", applyKey)
+  WorldMapFrame:HookScript("OnHide", function()
+    if capturing then stopCapture() end
+    if InCombatLockdown() then M.keyPending = true else ClearOverrideBindings(pinBtn) end
+  end)
+  local ev = CreateFrame("Frame")
+  ev:RegisterEvent("PLAYER_REGEN_ENABLED")
+  ev:SetScript("OnEvent", function() if M.keyPending then applyKey() end end)
+end
+
 local clickHooked
 local function hookClicks()
   if clickHooked or not WorldMapFrame or not WorldMapFrame.ScrollContainer then return end
@@ -410,6 +507,7 @@ local function hookClicks()
   if WorldMapFrame.AddGlobalPinMouseActionHandler then
     pcall(WorldMapFrame.AddGlobalPinMouseActionHandler, WorldMapFrame, M.pinHandler, 100)
   end
+  buildKey()
 end
 
 -- a small frame that only runs while the map is open: redraw when the map, zoom or size changes

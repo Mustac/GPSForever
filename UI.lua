@@ -398,7 +398,8 @@ function UI.Refresh()
   local where = d and (zoneName(d.map) or d.name) or nil
   if qd.mode == "friend" and d and d.source == "quest" then where = "With " .. tostring(qd.friend) end
   win.sub:SetText(left and (where and (where .. " · ") or "") .. Arrow.FormatTime(left) .. " to go"
-    or (d and "No route with your travel settings" or "No destination"))
+    or (d and (UnitOnTaxi("player") and "Flying · the route starts where you land" or "No route with your travel settings")
+      or "No destination"))
 
   -- dropdown
   local friend = qd.mode == "friend"

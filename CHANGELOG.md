@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Setting a pin while flying plans from where you land (the flight is the first step), instead of sending you back to the flight master.
+- Pin key: click the small "Pin key" button on the world map and press a key. While the map is open that key puts your pin at the mouse, or removes it when the mouse is on your pin; with the map closed the key does its normal job.
+
 ## 1.1.0
 
 - Tracked mode: the goals window lists every quest under its zone with a tick to track or untrack it; a tick on the zone tracks or untracks all its quests. Pick mode is gone (it is now part of Tracked).

@@ -190,8 +190,8 @@ function Core.Speed()
   return GPSForeverDB.speed or 7
 end
 
-function Core.BuildWorld()
-  local pos = Pos.Player()
+function Core.BuildWorld(from)
+  local pos = from or Pos.Player()
   if not pos or not Core.dest then return nil end
   if not static then buildStatic() end
   local world = {
@@ -254,12 +254,30 @@ function Core.Reroute(reason)
     return
   end
   lastSearch, Core.pending = now, false
-  local world = Core.BuildWorld()
+  -- on a flight: plan from where you land, with the flight as the first step (8 Dec: a pin set in the air was
+  -- planned from mid-air: "go back to Stormwind and fly"). Not knowing where you land: no route until you do.
+  local land
+  if UnitOnTaxi("player") then
+    land = Flights.Landing(Pos.Player())
+    if not land then
+      Core.route, Core.state = nil, nil
+      notify("noroute", nil, "flying")
+      return
+    end
+  end
+  local world = Core.BuildWorld(land and { x = land.x, y = land.y, inst = land.inst, zones = land.zones })
   if not world then
     Core.pending = true -- no position (loading, instance): try again on the next tick
     return
   end
   local route, why = Route.Find(world)
+  if route and land then
+    local here = Pos.Player()
+    local to = { x = land.x, y = land.y, inst = land.inst, name = land.name, kind = "flight", id = land.id }
+    table.insert(route.legs, 1, { mode = "flight", secs = land.left, from = here, to = to,
+      points = { { x = here.x, y = here.y, inst = here.inst }, to }, text = "Fly to " .. land.name, flying = true })
+    route.total = route.total + land.left
+  end
   Core.route = route
   Core.state = { leg = 1, lastReroute = now }
   notify(route and "route" or "noroute", route, why)

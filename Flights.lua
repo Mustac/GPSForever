@@ -133,12 +133,51 @@ function Flights.OnTaxiMap(route, state)
   return route ~= nil
 end
 
+-- where a flight goes: noted when you take it (the flight map is still open), kept over a /reload
+-- db().flying = { to = nodeID, from = nodeID, t = time() }
+local function takeTaxi(slot)
+  local to, from
+  for _, cont in pairs(ns.Pos.CONTINENT) do
+    for _, n in ipairs(C_TaxiMap.GetAllTaxiNodes and C_TaxiMap.GetAllTaxiNodes(cont) or {}) do
+      if n.nodeID then
+        if n.slotIndex == slot then to = n.nodeID end
+        if n.state == Enum.FlightPathState.Current then from = n.nodeID end
+      end
+    end
+  end
+  if to and ns.TAXI[to] then db().flying = { to = to, from = from, t = time() } end
+end
+if TakeTaxiNode then hooksecurefunc("TakeTaxiNode", function(slot) pcall(takeTaxi, slot) end) end
+
+-- on a flight: where you land and about how long until then ({x, y, inst, zones, name, id, left}), or nil
+function Flights.Landing(pos)
+  local f = db().flying
+  local t = f and ns.TAXI[f.to]
+  if not t then return nil end
+  local left
+  local key = f.from and Graph.FlightKey(f.from, f.to)
+  local total = key and db().times[key]
+  if not total and key then
+    for _, l in ipairs(Flights.Links()) do
+      if Graph.FlightKey(l.a, l.b) == key then total = l.secs end
+    end
+  end
+  if total then left = total - (time() - f.t) end
+  if not left or left < 0 then
+    left = pos and pos.inst == t[1] and Graph.FLIGHT_DETOUR * ns.Geo.Dist(pos.x, pos.y, t[2], t[3]) / 30 or 0
+  end
+  return { id = f.to, x = t[2], y = t[3], inst = t[1], zones = ns.Pos.Set(t[4]), name = t[5], left = left }
+end
+
 -- flight timing: called with the taxi state every tick
 local takeoff
 function Flights.Tick(onTaxi, pos, leg)
+  local f = db().flying
+  if f and not onTaxi and not takeoff and time() - (f.t or 0) > 15 then db().flying = nil end -- never took off
   if onTaxi and not takeoff then
     takeoff = { t = GetTime(), leg = leg }
   elseif not onTaxi and takeoff then
+    db().flying = nil
     local t, l = takeoff, takeoff.leg
     takeoff = nil
     if l and l.mode == "flight" and #l.points == 2 and pos and l.to.id then

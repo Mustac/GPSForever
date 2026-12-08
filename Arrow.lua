@@ -227,6 +227,11 @@ function A.Init()
       arrived:Hide()
       frame:Show()
       update()
+    elseif event == "noroute" and why == "flying" then
+      frame:Show()
+      tex:Hide()
+      text:SetText("Flying")
+      sub:SetText("the route starts where you land")
     elseif event == "noroute" then
       frame:Show()
       tex:Hide()

@@ -126,12 +126,16 @@ function time() return stub.wall end
 function geterrorhandler() return function(e) error(e, 2) end end
 function UnitFactionGroup() return stub.faction end
 function UnitOnTaxi() return stub.onTaxi end
+function TakeTaxiNode(slot) stub.tookSlot = slot end
 function GetUnitSpeed() return stub.speed end
 function IsIndoors() return false end
 function IsMounted() return false end
 function IsSwimming() return false end
 function date(fmt) return os and os.date and os.date(fmt) or "00:00:00 " end
 function InCombatLockdown() return stub.combat == true end
+stub.overrides = {}
+function SetOverrideBindingClick(owner, prio, key, button) stub.overrides[key] = button end
+function ClearOverrideBindings(owner) stub.overrides = {} end
 -- secret values: stub.secrets[v] = true makes v count as hidden; reading it as a string then errors, as in the game
 stub.secrets = {}
 function issecretvalue(v) return stub.secrets[v] == true end
@@ -166,6 +170,8 @@ C_Spell = { GetSpellCooldown = function() return { startTime = 0, duration = 0, 
 function GetPlayerFacing() return stub.facing or 0 end
 function NumTaxiNodes() return 0 end
 function IsShiftKeyDown() return false end
+function IsAltKeyDown() return false end
+function IsControlKeyDown() return false end
 function PlaySound() end
 function print(...) local t = {} for i = 1, select("#", ...) do t[i] = tostring(select(i, ...)) end stub.printed[#stub.printed + 1] = table.concat(t, " ") end
 C_Timer = { After = function(_, fn) fn() end, NewTicker = function(_, fn) return { Cancel = function() end } end }
