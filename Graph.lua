@@ -8,8 +8,10 @@ local Dist = ns.Geo.Dist
 local Graph = {}
 ns.Graph = Graph
 
-Graph.ROAD_FACTOR = 0.75     -- search cost of road yards (prefer roads)
-Graph.OFFROAD_FACTOR = 1.8   -- search cost of straight off-road yards
+Graph.ROAD_FACTOR = 0.9      -- search cost of road yards (prefer roads a little)
+-- search cost of straight off-road yards. Roads win only when at most ~40% longer than cutting across
+-- (8 Dec: with 1.8 / 0.75 a 504 yd walk over open grass in Arathi was sent round a 757 yd road)
+Graph.OFFROAD_FACTOR = 1.25
 Graph.OFFROAD_EXIT = 300     -- seconds added to the search cost of a crossing with no road
 Graph.SHORT_TRIP = 250       -- yards: a goal this near in the same zone is walked to in a straight line (no road detour)
 Graph.FLIGHT_DETOUR = 1.25

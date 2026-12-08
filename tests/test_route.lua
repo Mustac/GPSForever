@@ -96,18 +96,18 @@ return function(ns)
     local roads = {}
     for i = 0, 20 do -- a straight road along y = 300 whose points wobble 6 yd either way, with one real bend
       local y = 300 + ((i % 2 == 0) and 6 or -6)
-      if i == 10 then y = 600 end
+      if i == 10 then y = 360 end
       roads[#roads + 1] = { id = i + 1, x = i * 100, y = y, inst = 0, zone = 1,
         links = { i > 0 and i or nil, i < 20 and i + 2 or nil } }
     end
     local r = R.Find(world({
-      start = { x = 0, y = 0, inst = 0, zones = Z(1) },
-      dest = { x = 2000, y = 0, inst = 0, zones = Z(1) },
+      start = { x = 0, y = 280, inst = 0, zones = Z(1) },   -- start and end next to the road, so it is used
+      dest = { x = 2000, y = 280, inst = 0, zones = Z(1) },
       roads = roads, speed = 10,
     }))
     local pts = r.legs[1].points
     assert_true(#pts < 12, "the wobble is gone: " .. #pts .. " points")
-    assert_true(hasPoint(r.legs[1], 1000, 600), "the real bend stays")
+    assert_true(hasPoint(r.legs[1], 1000, 360), "the real bend stays")
   end)
 
   local function flightWorld(extra)
@@ -296,17 +296,21 @@ return function(ns)
     assert_eq(r.legs[1].text, "Go to Great Lift")
   end)
 
-  it("roads win even when about twice as long as cutting across", function()
-    local r = R.Find(world({
-      start = { x = 0, y = 0, inst = 0, zones = Z(1) },
-      dest = { x = 1000, y = 0, inst = 0, zones = Z(1) },
-      roads = {
-        { id = 1, x = 0, y = 10, inst = 0, zone = 1, links = { 2 } },
-        { id = 2, x = 500, y = 1000, inst = 0, zone = 1, links = { 1, 3 } },
-        { id = 3, x = 1000, y = 10, inst = 0, zone = 1, links = { 2 } },
-      },
-    }))
-    assert_true(hasPoint(r.legs[1], 500, 1000), "follows the road")
+  it("a road wins when it is a bit longer; a road 50% longer loses to walking straight across", function()
+    local function via(top)
+      return R.Find(world({
+        start = { x = 0, y = 0, inst = 0, zones = Z(1) },
+        dest = { x = 1000, y = 0, inst = 0, zones = Z(1) },
+        roads = {
+          { id = 1, x = 0, y = 10, inst = 0, zone = 1, links = { 2 } },
+          { id = 2, x = 500, y = top, inst = 0, zone = 1, links = { 1, 3 } },
+          { id = 3, x = 1000, y = 10, inst = 0, zone = 1, links = { 2 } },
+        },
+      }))
+    end
+    assert_true(hasPoint(via(250).legs[1], 500, 250), "road about 12% longer: follows the road")
+    -- 8 Dec, Arathi: a 504 yd walk across open grass was sent round a 757 yd road
+    assert_true(not hasPoint(via(560).legs[1], 500, 560), "road about 50% longer: straight across")
   end)
 
   it("a destination label replaces 'Go to your pin'", function()

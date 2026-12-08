@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Routes no longer make long detours just to use a road: a road is taken only when it is at most about 40% longer than walking straight across.
 - Setting a pin while flying plans from where you land (the flight is the first step), instead of sending you back to the flight master.
 - Pin key: click the small "Pin key" button on the world map and press a key. While the map is open that key puts your pin at the mouse, or removes it when the mouse is on your pin; with the map closed the key does its normal job.
 
