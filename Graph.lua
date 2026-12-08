@@ -154,7 +154,9 @@ function Graph.Edges(g, i)
     local m = nodes[j]
     if m.kind == "start" then return end
     local secs = Dist(n.x, n.y, m.x, m.y) / speed
-    out[#out + 1] = { to = j, secs = secs, cost = factor * secs, mode = "walk" }
+    -- off the road links the ground may be in the way: Route checks it (Terrain) only for edges it would use
+    out[#out + 1] = { to = j, secs = secs, cost = factor * secs, mode = "walk", factor = factor,
+      ground = factor ~= Graph.ROAD_FACTOR or nil }
   end
 
   -- a short trip: straight to the goal. The painted road points are only about 30 yd exact, so a detour to one

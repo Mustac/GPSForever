@@ -14,6 +14,7 @@ Libs\HereBeDragons\HereBeDragons-2.0.lua
 Libs\HereBeDragons\HereBeDragons-Pins-2.0.lua
 
 Geo.lua
+Terrain.lua
 Graph.lua
 Route.lua
 Roads.lua
@@ -23,6 +24,7 @@ Data\Exits.lua
 Data\Roads.lua
 Data\Transports.lua
 Data\Travel.lua
+Data\Terrain.lua
 Pos.lua
 Flights.lua
 Core.lua

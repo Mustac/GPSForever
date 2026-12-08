@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Routes know the ground: cliffs, mountains and deep water are read from the game's own map (both continents). A walk with a cliff in the way goes round it, the blue line bends round it, and a road round a mountain beats climbing over it. Route searches are also faster.
 - The goals window moves by dragging its header or any line (not only its border).
 - Quests: taking a new quest, finishing one or handing one in picks the closest goal again (it no longer stays locked on the old goal).
 - Esc closes the world map.
