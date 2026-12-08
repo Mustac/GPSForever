@@ -194,9 +194,15 @@ function Core.BuildWorld(from)
   local pos = from or Pos.Player()
   if not pos or not Core.dest then return nil end
   if not static then buildStatic() end
+  local avoid = GPSForeverDB.avoid
+  if Core.dest.source == "corpse" then
+    -- a ghost can't use a flight master, the hearthstone or teleports
+    avoid = { flight = true, hearth = true, teleport = true }
+    for k, v in pairs(GPSForeverDB.avoid or {}) do avoid[k] = avoid[k] or v end
+  end
   local world = {
     start = pos, dest = Core.dest, speed = Core.Speed(), flightSpeed = 30,
-    exits = static.exits, transports = static.transports, avoid = GPSForeverDB.avoid,
+    exits = static.exits, transports = static.transports, avoid = avoid,
     badFlights = Flights.Bad(), flightLinks = Flights.Links(), flights = {}, teleports = {},
   }
   -- roads: baked plus learned; learned links into baked roads both ways for this search
@@ -299,6 +305,7 @@ function Core.SetDest(x, y, inst, zones, name, mapID, mx, my, extra)
 end
 
 function Core.ClearDest(silentPin)
+  if Core.dest and Core.dest.source == "corpse" then Core.corpseOff, Core.beforeDeath = true, nil end
   Core.dest, Core.route, Core.state = nil, nil, nil
   if not silentPin and C_Map.HasUserWaypoint and C_Map.HasUserWaypoint() then
     Core.ignoreClear = true
@@ -309,6 +316,7 @@ end
 
 local function onWaypoint()
   if Core.ignoreClear then Core.ignoreClear = false end
+  if Core.dest and Core.dest.source == "corpse" then return end -- dead: the pin is read again once you are alive
   if not C_Map.HasUserWaypoint() then
     if Core.dest then Core.ClearDest(true) end
     return
@@ -375,7 +383,7 @@ end
 local IDLE_MOVE = 3 -- yards: moving this far counts as being active
 local lastActive, lastX, lastY, seenT = 0, nil, nil, 0
 
-local function ownPin() return Core.dest ~= nil and Core.dest.source ~= "quest" end
+local function ownPin() return Core.dest ~= nil and Core.dest.source ~= "quest" and Core.dest.source ~= "corpse" end
 function Core.PinActive()
   lastActive, lastX, lastY, seenT = GetTime(), nil, nil, -1e9
 end
@@ -422,6 +430,33 @@ local function checkOffline()
   p.seen = nil
 end
 
+---------------------------------------------------------------- dead: lead the ghost to the corpse
+-- (asked 8 Dec "when dead addon should point to your corpse"). What you were led to before is kept aside and comes
+-- back once you are alive: your own pin is read again from the map, quest navigation picks its goal again.
+local function watchDeath()
+  local d = Core.dest
+  if d and d.source == "corpse" then
+    if UnitIsDeadOrGhost("player") then return end
+    local back = Core.beforeDeath
+    Core.beforeDeath, Core.dest, Core.route, Core.state = nil, nil, nil, nil
+    notify("cleared")
+    if back and back.source ~= "quest" then
+      if C_Map.HasUserWaypoint and C_Map.HasUserWaypoint() then onWaypoint()
+      else Core.dest = back; Core.Reroute("force") end
+    elseif ns.QuestNav and ns.QuestNav.Update then
+      ns.QuestNav.Update(true)
+    end
+    return
+  end
+  if not UnitIsGhost("player") then Core.corpseOff = nil return end
+  if Core.corpseOff then return end -- you stopped navigation while dead
+  local c = Pos.Corpse()
+  if not c then return end
+  Core.beforeDeath = d
+  Core.SetDest(c.x, c.y, c.inst, Pos.ZonesOf(c.map), "your corpse", c.map, c.mx, c.my,
+    { label = "Go to your corpse", source = "corpse" })
+end
+
 ---------------------------------------------------------------- following
 local wasOnTaxi = false
 local function follow()
@@ -438,7 +473,10 @@ local function follow()
   if not route or onTaxi then return end
   local prevLeg = leg
   local _, ev = Follow.Step(Core.state, route, pos, GetTime())
-  if ev == "arrived" then
+  if ev == "arrived" and Core.dest and Core.dest.source == "corpse" then
+    notify("arrived") -- at your corpse: it stays the goal until you are alive again
+    Core.route, Core.state = nil, nil
+  elseif ev == "arrived" then
     local own = Core.dest and Core.dest.source ~= "quest"
     notify("arrived")
     -- your own pin goes unless "remove when I arrive" is off (then the game's pin stays on the map)
@@ -636,6 +674,7 @@ f:SetScript("OnUpdate", function(_, elapsed)
   if followT >= TICK then
     followT = 0
     watchPin()
+    watchDeath()
     follow()
   end
   if recordT >= RECORD_TICK then

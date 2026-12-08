@@ -126,6 +126,13 @@ function time() return stub.wall end
 function geterrorhandler() return function(e) error(e, 2) end end
 function UnitFactionGroup() return stub.faction end
 function UnitOnTaxi() return stub.onTaxi end
+function UnitIsGhost() return stub.ghost == true end
+function UnitIsDeadOrGhost() return stub.ghost == true or stub.dead == true end
+-- the corpse: stub.corpse = { map = 1429, x = 0.5, y = 0.5 }
+C_DeathInfo = { GetCorpseMapPosition = function(map)
+  local c = stub.corpse
+  if c and c.map == map then return { x = c.x, y = c.y, GetXY = function(v) return v.x, v.y end } end
+end }
 function TakeTaxiNode(slot) stub.tookSlot = slot end
 function GetUnitSpeed() return stub.speed end
 function IsIndoors() return false end

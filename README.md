@@ -10,6 +10,7 @@
 - Don't like boats or flying? Switch any of them off under **Travel by** and the route goes another way.
 - Walk off the route and it plans again from where you are. After a flight, boat or hearthstone it picks up from where you land.
 - It learns the roads you ride, so routes in your usual places get better over time.
+- **Dead?** Once you release, it leads your ghost back to your corpse, then picks up your pin or quests again.
 
 ## What you see
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Dead: once you release, GPS Forever leads your ghost to your corpse (no flights, hearthstone or teleports). Alive again, it goes back to your pin or your quests.
+
 ## 1.2.0
 
 - Routes no longer make long detours just to use a road: a road is taken only when it is at most about 40% longer than walking straight across.

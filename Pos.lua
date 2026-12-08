@@ -54,6 +54,25 @@ function Pos.ZoneUnder(x, y, inst)
   if under and under.mapID and not isTop(under.mapID) then return Pos.ZoneOf(under.mapID) end
 end
 
+-- where your corpse lies (while you are a ghost): {x, y, inst, map, mx, my} or nil. Asked on your map, then the continent.
+function Pos.Corpse()
+  if not C_DeathInfo or not C_DeathInfo.GetCorpseMapPosition then return end
+  local tries = { C_Map.GetBestMapForUnit("player") }
+  local me = Pos.Player()
+  if me and CONTINENT[me.inst] then tries[#tries + 1] = CONTINENT[me.inst] end
+  for _, m in ipairs(tries) do
+    local ok, v = pcall(C_DeathInfo.GetCorpseMapPosition, m)
+    if ok and v then
+      local x, y = v.x, v.y
+      if (not x) and v.GetXY then x, y = v:GetXY() end
+      if x and y and (x ~= 0 or y ~= 0) then
+        local wx, wy, inst = Pos.FromMap(m, x, y)
+        if wx then return { x = wx, y = wy, inst = inst, map = m, mx = x, my = y } end
+      end
+    end
+  end
+end
+
 -- a set of zones for a point on any map; on a continent map, the zone under the point
 function Pos.ZonesAt(mapID, x01, y01)
   if isTop(mapID) and C_Map.GetMapInfoAtPosition then

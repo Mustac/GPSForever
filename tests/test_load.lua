@@ -1168,5 +1168,55 @@ return function(ns)
     sc.IsMouseOver = nil
     WorldMapFrame:Hide()
   end)
+
+  it("dead: a ghost is led to the corpse (no flights or hearth); alive again, your pin comes back", function()
+    ns.Core.ClearDest()
+    stub.map = 1429
+    stub.pos = { x = -100, y = -100, inst = 0 }
+    ns.Core.PinAt(1429, 0.8, 0.8)                       -- your pin
+    local pin = ns.Core.dest
+    assert_true(pin ~= nil and pin.source ~= "corpse")
+    -- die, release: a ghost at the graveyard
+    stub.dead = true
+    stub.tick(0.3)
+    assert_eq(ns.Core.dest, pin, "still alive in spirit: nothing changes before you release")
+    stub.dead, stub.ghost = false, true
+    stub.corpse = { map = 1429, x = 0.3, y = 0.3 }
+    stub.pos = { x = -600, y = -600, inst = 0 }
+    stub.tick(0.3)
+    local d = ns.Core.dest
+    assert_true(d and d.source == "corpse", "leads to the corpse")
+    assert_near(d.x, -300, 0.01)
+    assert_eq(d.label, "Go to your corpse")
+    for _, l in ipairs(ns.Core.route.legs) do
+      assert_true(l.mode == "walk" or l.mode == "boat" or l.mode == "zeppelin", "a ghost walks: " .. l.mode)
+    end
+    assert_true(stub.waypoint ~= nil, "your pin stays on the map")
+    -- at the corpse: it stays the goal until you are alive
+    stub.pos = { x = -300, y = -301, inst = 0 }
+    stub.tick(0.3)
+    assert_eq(ns.Core.dest and ns.Core.dest.source, "corpse", "kept while you are still a ghost")
+    -- resurrected: back to your pin
+    stub.ghost = false
+    stub.corpse = nil
+    stub.tick(0.3)
+    d = ns.Core.dest
+    assert_true(d ~= nil and d.source ~= "corpse", "your pin is back")
+    assert_near(d.x, pin.x, 0.01)
+    assert_true(ns.Core.route ~= nil, "and a route to it")
+    ns.Core.ClearDest()
+  end)
+
+  it("dead with no pin: led to the corpse, then nothing", function()
+    ns.Core.ClearDest()
+    stub.ghost = true
+    stub.corpse = { map = 1429, x = 0.3, y = 0.3 }
+    stub.pos = { x = -600, y = -600, inst = 0 }
+    stub.tick(0.3)
+    assert_eq(ns.Core.dest and ns.Core.dest.source, "corpse")
+    stub.ghost, stub.corpse = false, nil
+    stub.tick(0.3)
+    assert_eq(ns.Core.dest, nil, "nothing to go back to")
+  end)
 end)
 end
