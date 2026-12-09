@@ -27,7 +27,9 @@ function T.Reset() decoded, cache, cached = {}, {}, 0 end
 
 local function data() return ns.TerrainData end
 
+-- T.enabled = false switches terrain off (Core sets it from GPSForeverDB.terrain, /gps terrain on|off)
 function T.Has(inst)
+  if T.enabled == false then return false end
   local d = data()
   return d ~= nil and d[inst] ~= nil
 end

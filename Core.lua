@@ -7,7 +7,7 @@ local Core = {}
 ns.Core = Core
 
 local DEFAULTS = {
-  avoid = {}, roads = {}, record = true, hearth = nil, speed = nil,
+  avoid = {}, roads = {}, record = true, hearth = nil, speed = nil, terrain = false,
   flights = { known = {}, seen = {}, links = {}, times = {}, bad = {} },
   arrow = {}, ui = {},
   line = { style = "solid", color = { 0.18, 0.55, 1.0 }, width = 6, miniStyle = "solid", miniWidth = 2 },
@@ -577,6 +577,15 @@ function Core.ToggleAvoid(key)
   return GPSForeverDB.avoid[key]
 end
 
+-- routes round cliffs and mountains (Terrain): off by default until he has seen it work in game (9 Dec: "not showing
+-- correct way"); /gps terrain on|off
+function Core.ApplyTerrain()
+  if ns.Terrain then
+    ns.Terrain.enabled = GPSForeverDB and GPSForeverDB.terrain == true
+    ns.Terrain.Reset()
+  end
+end
+
 local function slash(msg)
   msg = (msg or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
   local a, b = msg:match("^([%d%.]+)[%s,]+([%d%.]+)$")
@@ -656,12 +665,18 @@ local function slash(msg)
     Core.Print(api == "ok" and "checked at a flight master: the map agrees"
       or api == "bad" and "only flight masters seen on an open flight map are used"
       or "open any flight map once so GPS Forever can check your flight paths")
+  elseif cmd == "terrain" and (rest == "on" or rest == "off") then
+    GPSForeverDB.terrain = rest == "on"
+    Core.ApplyTerrain()
+    Core.Print(GPSForeverDB.terrain and "terrain on: walks go round cliffs and mountains"
+      or "terrain off: walks are straight lines between roads, as before")
+    Core.Reroute("force")
   elseif cmd == "avoid" and AVOIDS[rest] then
     local on = Core.ToggleAvoid(AVOIDS[rest])
     Core.Print(("%s: %s"):format(AVOIDS[rest], on and "avoided" or "allowed"))
   else
     Core.Print("/gps – window | /gps 45 60 – pin in this zone | /gps clear | /gps avoid flight|boat|tram|hearth|teleport"
-      .. " | /gps quest closest|tracked|off | /gps options | /gps flights | /gps road on|off | /gps forget | /gps debug")
+      .. " | /gps quest closest|tracked|off | /gps options | /gps flights | /gps road on|off | /gps terrain on|off | /gps forget | /gps debug")
   end
 end
 
@@ -680,6 +695,7 @@ f:SetScript("OnEvent", function(_, event, a1, a2, a3)
     GPSForeverDB = GPSForeverDB or {}
     copyDefaults(GPSForeverDB, DEFAULTS)
     Core.roads = Roads.New(GPSForeverDB.roads)
+    Core.ApplyTerrain()
   elseif event == "PLAYER_LOGIN" then
     if not GPSForeverDB then
       GPSForeverDB = {}

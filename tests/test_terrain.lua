@@ -100,4 +100,14 @@ return function(ns)
     assert_true(steep > 0, "the hills between Northshire and Goldshire have cliffs")
     setWall(28)
   end)
+
+  it("switched off (the game's /gps terrain off): no terrain at all, routes as before", function()
+    setWall(28)
+    T.enabled = false
+    assert_true(not T.Has(0))
+    local r = R.Find(world({ -120, -150 }, { -430, -150 }))
+    assert_eq(#r.legs[1].points, 2, "straight")
+    T.enabled = nil
+    assert_true(T.Has(0))
+  end)
 end

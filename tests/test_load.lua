@@ -1,5 +1,5 @@
 -- Loads the addon against a fake game API and drives it through events.
-local FILES = { "Geo.lua", "Graph.lua", "Route.lua", "Roads.lua", "Follow.lua", "QuestPick.lua",
+local FILES = { "Geo.lua", "Terrain.lua", "Graph.lua", "Route.lua", "Roads.lua", "Follow.lua", "QuestPick.lua",
   "Data/Exits.lua", "Data/Roads.lua", "Data/Transports.lua", "Data/Travel.lua",
   "Pos.lua", "Flights.lua", "Core.lua", "Arrow.lua", "MapLine.lua", "MiniDots.lua", "QuestNav.lua", "Sync.lua", "UI.lua", "QuestWindow.lua" }
 
@@ -1362,6 +1362,17 @@ return function(ns)
     assert_eq(ns.Core.dest and ns.Core.dest.label, "Click Supply Crate for Crate of Supplies (0/1)", "kept")
     log[8] = nil
     SlashCmdList.GPSFOREVER("quest off")
+  end)
+
+  it("/gps terrain on|off: off by default, saved, and the routes follow it", function()
+    assert_eq(GPSForeverDB.terrain, false, "off by default")
+    assert_eq(ns.Terrain.enabled, false)
+    SlashCmdList.GPSFOREVER("terrain on")
+    assert_eq(GPSForeverDB.terrain, true)
+    assert_eq(ns.Terrain.enabled, true)
+    SlashCmdList.GPSFOREVER("terrain off")
+    assert_eq(GPSForeverDB.terrain, false)
+    assert_eq(ns.Terrain.enabled, false)
   end)
 
   it("goals window: dragging its header or a line moves the window (a click still does its job); not in combat", function()

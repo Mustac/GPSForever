@@ -3,10 +3,11 @@
 ## Unreleased
 
 - Quests: every 30 seconds, if another goal is now clearly closer than the one you are on, GPS Forever switches to it (not a goal you clicked yourself, and not while you are at a goal or in its hunting area).
-- Routes know the ground: cliffs, mountains and deep water are read from the game's own map (both continents). A walk with a cliff in the way goes round it, the blue line bends round it, and a road round a mountain beats climbing over it. Route searches are also faster.
+- Terrain (try it with `/gps terrain on`, off by default): cliffs, mountains and deep water read from the game's own map (both continents). A walk with a cliff in the way goes round it, the blue line bends round it, and a road round a mountain beats climbing over it.
+- Route searches are faster.
 - The goals window moves by dragging its header or any line (not only its border).
 - Quests: taking a new quest, finishing one or handing one in picks the closest goal again (it no longer stays locked on the old goal).
-- Esc closes the world map.
+- GPS Forever's own windows close on Esc without getting in the way of the world map closing (Esc / M).
 - The "Pin key" button on the map sits clear of the map's own round buttons, and you can drag it anywhere (it remembers the spot).
 - GPS Forever has its own pin now: middle-click, the pin key and `/gps x y` put a GPS Forever pin (its own picture) on the world map and the minimap, kept over a reload. The game's Ctrl-click pin still works; setting one replaces the other.
 
