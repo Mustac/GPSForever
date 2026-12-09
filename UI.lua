@@ -51,6 +51,22 @@ local rows, menuRows = {}, {}
 ---------------------------------------------------------------------------
 local function accent() return Core.Style().color end
 
+-- our windows close on Esc from a hook after the game's own pass, never from UISpecialFrames: an addon's names on that
+-- list make the rest of the game's closing run as the addon's (tainted), and the world map then would not close with
+-- Esc or M (9 Dec; OpenMap's Core.lua documents the same). Hiding our own plain frames there is harmless.
+local escFrames = {}
+local function closeOnEsc(name)
+  if #escFrames == 0 and type(CloseSpecialWindows) == "function" then
+    hooksecurefunc("CloseSpecialWindows", function()
+      for _, n in ipairs(escFrames) do
+        local f = _G[n]
+        if f and f.IsShown and f:IsShown() then f:Hide() end
+      end
+    end)
+  end
+  escFrames[#escFrames + 1] = name
+end
+
 local function Glyph(parent, i, size, layer)
   local t = parent:CreateTexture(nil, layer or "ARTWORK")
   t:SetTexture(DIR .. "Glyphs")
@@ -545,7 +561,7 @@ local function build()
   end)
   win:SetScript("OnHide", function() if menu then menu:Hide() end end)
   Bevel(win, 14)
-  tinsert(UISpecialFrames, "GPSForeverWindow")
+  closeOnEsc("GPSForeverWindow")
   local p = GPSForeverDB.ui.point
   if p then win:SetPoint(p[1], UIParent, p[2], p[3], p[4]) else win:SetPoint("CENTER", 260, 60) end
 
@@ -756,7 +772,7 @@ local function buildOptions()
   opt:SetScript("OnDragStart", opt.StartMoving)
   opt:SetScript("OnDragStop", opt.StopMovingOrSizing)
   Bevel(opt, 14)
-  tinsert(UISpecialFrames, "GPSForeverOptions")
+  closeOnEsc("GPSForeverOptions")
   if win and win:IsShown() then opt:SetPoint("TOPLEFT", win, "TOPRIGHT", 6, 0) else opt:SetPoint("CENTER") end
   local title = Text(opt, "GameFontNormalLarge", GOLD)
   title:SetPoint("TOPLEFT", PAD, -PAD - 2)

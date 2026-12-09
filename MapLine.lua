@@ -548,15 +548,9 @@ local clickHooked
 local function hookClicks()
   if clickHooked or not WorldMapFrame or not WorldMapFrame.ScrollContainer then return end
   clickHooked = true
-  -- Esc closes the world map (asked 8 Dec). NOT by putting it on UISpecialFrames (1.4.0 dev did): an addon's
-  -- entry there taints the game's own closing pass, the map holds protected pins, so its Hide was blocked and
-  -- Esc stopped closing it at all (9 Dec; OpenMap documents the same bug). Instead: after the game's pass,
-  -- if the map is still open and we're out of combat, close it as a panel.
-  if type(CloseSpecialWindows) == "function" then
-    hooksecurefunc("CloseSpecialWindows", function()
-      if WorldMapFrame:IsShown() and not InCombatLockdown() then HideUIPanel(WorldMapFrame) end
-    end)
-  end
+  -- No Esc handling for the world map from here (9 Dec): putting it on UISpecialFrames, and later hiding it with
+  -- HideUIPanel from a hook on the game's Esc pass, both tainted the map's own closing, so neither Esc nor M closed it.
+  -- The map is the game's own UI panel; how it closes is left entirely to the game.
   WorldMapFrame.ScrollContainer:HookScript("OnMouseUp", function(_, button)
     if button == "MiddleButton" then middleClick() end
   end)

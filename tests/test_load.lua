@@ -1273,19 +1273,19 @@ return function(ns)
     assert_eq(GPSForeverDB.mine, nil, "arrived: gone")
   end)
 
-  it("the world map closes with Esc; the pin key button keeps clear of the map's own icons and can be dragged", function()
-    -- never on UISpecialFrames: an addon's entry there taints the game's own closing, and the map's Hide is blocked
+  it("the map's closing is left to the game; the pin key button keeps clear of the map's own icons and can be dragged", function()
+    -- GPS Forever never touches how the map closes (both tries tainted it: Esc and M stopped closing the map)
     for _, n in ipairs(UISpecialFrames) do assert_true(n ~= "WorldMapFrame", "WorldMapFrame must not be in UISpecialFrames") end
-    -- Esc: left open after the game's pass, out of combat it is closed as a panel
     WorldMapFrame:Show(); stub.hidPanel = nil
     CloseSpecialWindows()
-    assert_eq(stub.hidPanel, WorldMapFrame, "Esc closes the world map")
-    assert_true(not WorldMapFrame:IsShown())
-    -- in combat it is left to the game
-    WorldMapFrame:Show(); stub.hidPanel = nil; stub.combat = true
+    assert_eq(stub.hidPanel, nil, "no HideUIPanel from addon code on Esc")
+    WorldMapFrame:Hide()
+    -- nor are our own windows on that list: they close from a hook after the game's pass
+    for _, n in ipairs(UISpecialFrames) do assert_true(not n:find("^GPSForever"), n .. " must not be in UISpecialFrames") end
+    SlashCmdList.GPSFOREVER("options")
+    assert_true(GPSForeverOptions and GPSForeverOptions:IsShown(), "options open")
     CloseSpecialWindows()
-    assert_eq(stub.hidPanel, nil, "not touched in combat")
-    stub.combat = false; WorldMapFrame:Hide()
+    assert_true(not GPSForeverOptions:IsShown(), "Esc closes our own window")
     local b, sc = ns.MapLine.keyButton, WorldMapFrame.ScrollContainer
     ns.MapLine.PlaceKeyButton()
     local p = b:GetPointArgs()
