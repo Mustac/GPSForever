@@ -995,7 +995,7 @@ function update(force)
   local opts = { mode = d.mode, quest = d.quest, objective = d.objective, visited = visited, now = now, lock = pickLock }
   rebuildWanted(quests)
   -- following a friend whose GPS runs: the goal they are on right now
-  local direct
+  local direct, exact
   if d.mode == "friend" and ns.Sync then
     local ft = ns.Sync.Target(d.friend)
     local key = ft and (tostring(ft.questId) .. ":" .. tostring(ft.goal)) or nil
@@ -1019,6 +1019,9 @@ function update(force)
       if known then
         lock = { quest = ft.questId, goal = ft.goal }
         opts.lock = lock
+        -- the exact spot their arrow points at (9 Dec: "show me exact location where person following is showing
+        -- to"), not our own pick of that goal's spawn points
+        if ft.x and ft.y and ft.inst then exact = { x = ft.x, y = ft.y, inst = ft.inst, map = ft.map } end
       elseif ft.x and ft.y and ft.inst then
         -- Questie can't place it: straight to the point their GPS shows
         direct = { x = ft.x, y = ft.y, inst = ft.inst, map = ft.map, text = ft.text or "Your friend's goal",
@@ -1028,6 +1031,10 @@ function update(force)
     end
   end
   local t = direct or Pick.Pick(quests, pos, opts)
+  if exact and t and not direct and t.questId == lock.quest and t.goal == lock.goal then
+    t.x, t.y, t.inst = exact.x, exact.y, exact.inst
+    if exact.map then t.map = exact.map end
+  end
   -- waiting at a one-place goal, or in a monster's hunting area: stay while it is still the goal and you are there
   if holding then
     if t and t.questId == holding.questId and t.goal == holding.goal then

@@ -966,6 +966,24 @@ return function(ns)
     SlashCmdList.GPSFOREVER("quest off")
   end)
 
+  it("sync: following a friend whose GPS runs, you go to the exact spot their arrow points at", function()
+    local comms = stub.questie.modules.QuestieComms
+    comms.remoteQuestLogs[7] = { Anna = { { index = 1, id = 113, type = "m", fulfilled = 2, required = 8, finished = false } } }
+    stub.pos = { x = -300, y = -300, inst = 0 }
+    ns.QuestNav.SetFriend("Anna")
+    -- her GPS leads her to a boar spot that is not the one nearest to you
+    stub.fire("CHAT_MSG_ADDON", "GPSForever", "T\t7\t1\t-650\t-640\t0\t1429\tKill Mottled Boar (2/8)", "PARTY", "Anna-Realm")
+    assert_true(ns.Core.dest ~= nil, "led somewhere")
+    assert_near(ns.Core.dest.x, -650, 0.01); assert_near(ns.Core.dest.y, -640, 0.01)
+    assert_true(ns.Core.dest.label:find("Mottled Boar", 1, true) ~= nil, ns.Core.dest.label)
+    -- she moves on to another spot: so do you
+    stub.fire("CHAT_MSG_ADDON", "GPSForever", "T\t7\t1\t-880\t-910\t0\t1429\tKill Mottled Boar (2/8)", "PARTY", "Anna-Realm")
+    assert_near(ns.Core.dest.x, -880, 0.01); assert_near(ns.Core.dest.y, -910, 0.01)
+    stub.fire("CHAT_MSG_ADDON", "GPSForever", "T", "PARTY", "Anna-Realm")
+    comms.remoteQuestLogs[7] = nil
+    SlashCmdList.GPSFOREVER("quest off")
+  end)
+
   it("the goals window header is a dropdown: modes and each party member to follow", function()
     stub.fire("CHAT_MSG_ADDON", "GPSForever", "T", "PARTY", "Anna-Realm") -- Anna runs GPS Forever
     SlashCmdList.GPSFOREVER("quest closest")
