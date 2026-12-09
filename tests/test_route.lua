@@ -320,4 +320,23 @@ return function(ns)
     }))
     assert_eq(r.legs[1].text, "Kill Mottled Boar (3/8)")
   end)
+
+  it("straight: every walk is one straight line from where it starts to where it ends (roads ignored for drawing)", function()
+    local roads = {
+      { id = 1, x = 0, y = 20, inst = 0, zone = 1, links = { 2 } },
+      { id = 2, x = 500, y = 80, inst = 0, zone = 1, links = { 1, 3 } },
+      { id = 3, x = 1000, y = 20, inst = 0, zone = 1, links = { 2 } },
+    }
+    local Z = { [1] = true }
+    local function w(straight)
+      return { speed = 7, flightSpeed = 30, exits = {}, roads = roads, flights = {}, flightLinks = {}, badFlights = {},
+        transports = {}, teleports = {}, avoid = {}, straight = straight,
+        start = { x = 0, y = 0, inst = 0, zones = Z }, dest = { x = 1000, y = 0, inst = 0, zones = Z } }
+    end
+    local bent = ns.Route.Find(w(false))
+    local direct = ns.Route.Find(w(true))
+    assert_true(#bent.legs[1].points > 2, "the road route bends")
+    assert_eq(#direct.legs[1].points, 2, "straight: two points")
+    assert_eq(direct.legs[1].points[1].x, 0); assert_eq(direct.legs[1].points[2].x, 1000)
+  end)
 end

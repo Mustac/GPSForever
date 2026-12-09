@@ -259,7 +259,12 @@ function Route.Find(world)
     until not merge or k > #edges or edges[k].mode ~= mode
     local first, last = g.nodes[path[startK]], g.nodes[path[k]]
     leg.from, leg.to = point(first), point(last)
-    if mode == "walk" then leg.points = smooth(leg.points, Route.SMOOTH) end
+    if mode == "walk" then
+      leg.points = smooth(leg.points, Route.SMOOTH)
+      -- straight (9 Dec, "it should show straight line now, that's what we agreed"): a walk is drawn and followed as
+      -- one straight line from where it starts to where it ends; the roads still choose which way is quickest
+      if world.straight and #leg.points > 2 then leg.points = { leg.points[1], leg.points[#leg.points] } end
+    end
     leg.info = info
     leg.text = legText(leg, last, info)
     legs[#legs + 1] = leg

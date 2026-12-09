@@ -734,8 +734,8 @@ local function paintOptions()
   opt.miniStyle:SetText("Minimap line:  " .. STYLE_NAME[o.miniStyle])
   opt.miniWidth:SetText("Minimap width:  " .. (WIDTH_NAME[o.miniWidth] or o.miniWidth))
   opt.swatch.tex:SetVertexColor(o.color[1], o.color[2], o.color[3], 1)
-  opt.arrowStraight:SetText("Arrow points:  " .. (GPSForeverDB.arrow.straight == false and "|cff8b95a3Along the road|r"
-    or "|cff7fd3a0Straight at the goal|r"))
+  opt.arrowStraight:SetText("Line and arrow:  " .. (GPSForeverDB.arrow.straight == false and "|cff8b95a3Along the road|r"
+    or "|cff7fd3a0Straight to the goal|r"))
   opt.terrain:SetText("Go round cliffs (test):  " .. onOff(GPSForeverDB.terrain))
   opt.marks:SetText("Arrows over quest targets:  " .. onOff(GPSForeverDB.quest.marks))
   opt.goals:SetText("Quest goals window:  " .. onOff(GPSForeverDB.quest.window ~= false))
@@ -836,6 +836,7 @@ local function buildOptions()
   opt.arrowStraight = row(function()
     GPSForeverDB.arrow.straight = GPSForeverDB.arrow.straight == false
     Core.ApplyArrow()
+    Core.Reroute("force")
   end)
   opt.terrain = row(function()
     GPSForeverDB.terrain = not GPSForeverDB.terrain

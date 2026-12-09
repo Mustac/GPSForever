@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Straight mode (the default) now draws the line straight too: on the world map and the minimap each walk is one straight line to where it ends (your goal, or the dock / flight master on the way), matching the arrow. `/gps arrow road` or Settings → "Line and arrow" brings back the road route.
 - Fixed: with the world map open, keys did nothing — Esc and M didn't close the map and W/A/S/D didn't move you. The "Pin key" button on the map was taking the keyboard the whole time; now it only does while you are choosing your pin key.
 
 ## 1.4.1

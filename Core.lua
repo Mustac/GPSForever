@@ -204,6 +204,7 @@ function Core.BuildWorld(from)
     start = pos, dest = Core.dest, speed = Core.Speed(), flightSpeed = 30,
     exits = static.exits, transports = static.transports, avoid = avoid,
     badFlights = Flights.Bad(), flightLinks = Flights.Links(), flights = {}, teleports = {},
+    straight = ns.Follow and ns.Follow.STRAIGHT or false,
   }
   -- roads: baked plus learned; learned links into baked roads both ways for this search
   local roads = {}
@@ -672,7 +673,8 @@ local function slash(msg)
   elseif cmd == "arrow" and (rest == "straight" or rest == "road") then
     GPSForeverDB.arrow.straight = rest == "straight"
     Core.ApplyArrow()
-    Core.Print(GPSForeverDB.arrow.straight and "arrow: straight at the goal" or "arrow: along the road")
+    Core.Print(GPSForeverDB.arrow.straight and "straight line and arrow to the goal" or "line and arrow along the road")
+    Core.Reroute("force")
   elseif cmd == "terrain" and (rest == "on" or rest == "off") then
     GPSForeverDB.terrain = rest == "on"
     Core.ApplyTerrain()
