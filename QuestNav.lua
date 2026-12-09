@@ -17,6 +17,7 @@ QN.MODE_NAME = { off = "Off", closest = "Closest", tracked = "Tracked", friend =
 local VISIT_SECS = 180   -- a reached spawn point is skipped this long
 local TICK = 2           -- seconds between re-picks
 local SWITCH = 30        -- yards: a new goal must be this much nearer to take over
+local navLog            -- (below)
 local MARK_BIG, MARK_SMALL = 34, 22 -- the goal you are led to / everything else your quests need
 local MARK_TEX = "Interface\\AddOns\\GPSForever\\Mark"
 
@@ -811,6 +812,12 @@ local function setTarget(t, noDest)
   end
   refreshMarks()
   if not t then lock = nil return end
+  if not lock or lock.quest ~= t.questId or lock.goal ~= t.goal then
+    local pos = Pos.Player()
+    local yd = pos and t.inst == pos.inst and ns.Geo.Dist(pos.x, pos.y, t.x, t.y)
+    navLog(("lead to: %s (%s, %s)"):format(t.text or "?", yd and ("%.0f yd"):format(yd) or "other continent",
+      db().mode == "friend" and ("following " .. tostring(db().friend)) or db().mode))
+  end
   lock = { quest = t.questId, goal = t.goal }
   holding = nil
   if noDest then return end
@@ -869,6 +876,36 @@ function QN.Current()
   return { questId = cur.questId, goal = cur.goal, x = cur.x, y = cur.y, inst = cur.inst, map = cur.map, text = cur.text }
 end
 
+-- what the quest navigation decided and why, kept in the saved variables (40 lines) so it can be read after a /reload
+navLog = function(text)
+  if not GPSForeverDB then return end
+  local log = GPSForeverDB.navLog or {}
+  GPSForeverDB.navLog = log
+  log[#log + 1] = date("%H:%M:%S ") .. text
+  while #log > 40 do table.remove(log, 1) end
+end
+
+-- the friend's shared quest progress as one string: when it changes (they killed, looted, finished), pick again at
+-- once instead of waiting for you to move (9 Dec: following a friend did not update)
+local function friendSig(name)
+  local logs = Q and Q.Comms and Q.Comms.remoteQuestLogs
+  if not name or not logs then return "" end
+  local parts = {}
+  for questId, players in pairs(logs) do
+    local objs = players[name]
+    if objs then
+      local p = { tostring(questId) }
+      for _, o in ipairs(objs) do
+        p[#p + 1] = tostring(o.index) .. "=" .. tostring(o.fulfilled) .. (o.finished and "f" or "")
+      end
+      parts[#parts + 1] = table.concat(p, ",")
+    end
+  end
+  table.sort(parts)
+  return table.concat(parts, ";")
+end
+local lastFriendSig
+
 -- a fresh pick (asked 8 Dec: "when I take new quest, finish it, turn it, it should recalculate closest one"): the
 -- goal lock and "keep the current goal" are dropped once, so the closest goal is chosen again
 local function freshPick()
@@ -878,14 +915,15 @@ local function freshPick()
 end
 QN.FreshPick = freshPick
 
--- every RECHECK seconds (asked 9 Dec): if another goal is now clearly closer than the one we are locked on, go
--- there instead. Not a goal you clicked, not while waiting at a goal or in its hunting area, not following a friend.
--- "Clearly": nearer than 85% of the way to the current goal, less 20 yd, so two goals about as far don't flip-flop.
+-- every RECHECK seconds (asked 9 Dec): if another goal is now closer than the one we are locked on (by SWITCH yards,
+-- so two goals about as far don't flip-flop), go there instead. Not a goal you clicked, not while waiting at a goal or
+-- in its hunting area, and not while following a friend whose GPS says which goal they are on.
 QN.RECHECK = 30
 function QN.Recheck()
   if not GPSForeverDB then return false end
   local d = db()
-  if d.mode == "off" or d.mode == "friend" or holding or not target or not questie() or manualPin() then return false end
+  if d.mode == "off" or holding or not target or not questie() or manualPin() then return false end
+  if d.mode == "friend" and ns.Sync and ns.Sync.Target(d.friend) then return false end
   local c = QN.chosen
   if c and lock and c.quest == lock.quest and c.goal == lock.goal then return false end
   local pos = Pos.Player()
@@ -896,11 +934,13 @@ function QN.Recheck()
   local Dist = ns.Geo.Dist
   local now = t.inst == pos.inst and Dist(pos.x, pos.y, t.x, t.y) or math.huge
   local cur = target.inst == pos.inst and Dist(pos.x, pos.y, target.x, target.y) or math.huge
-  if now < cur * 0.85 - 20 then
+  if now < cur - SWITCH then
+    navLog(("30 s check: %s %.0f yd is nearer than %s %.0f yd: switch"):format(t.text or "?", now, target.text or "?", cur))
     freshPick()
     QN.Update(true)
     return true
   end
+  navLog(("30 s check: keep %s %.0f yd (nearest other %s %.0f yd)"):format(target.text or "?", cur, t.text or "?", now))
   return false
 end
 local newQuest            -- {id, untilT}: a quest you just took that Questie doesn't know yet
@@ -1355,6 +1395,14 @@ f:SetScript("OnUpdate", function(_, e)
   end
   local pos = Pos.Player()
   local moved = pos and lastPickX and ns.Geo.Dist(pos.x, pos.y, lastPickX, lastPickY) > 60
+  if db().mode == "friend" then
+    local sig = friendSig(db().friend)
+    if sig ~= lastFriendSig then
+      if lastFriendSig then navLog("friend's quest progress changed: pick again") end
+      lastFriendSig = sig
+      QN.pending = true
+    end
+  end
   if QN.pending or moved or not target then
     QN.pending = false
     QN.Update(false)

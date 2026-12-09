@@ -1364,6 +1364,46 @@ return function(ns)
     SlashCmdList.GPSFOREVER("quest off")
   end)
 
+  it("quests: the 30 s check switches once the other goal is 30 yd nearer (not only when far nearer)", function()
+    local log = stub.questie.modules.QuestLogCache.questLog_DO_NOT_MODIFY
+    ns.Core.ClearDest()
+    stub.questie.quest.IsComplete = function() return 0 end
+    stub.pos = { x = -480, y = -480, inst = 0 }
+    SlashCmdList.GPSFOREVER("quest closest")
+    log[8] = { title = "Supplies" }
+    stub.questie.update(8, 1, 0)
+    ns.QuestNav.FreshPick(); ns.QuestNav.Update(true)
+    assert_eq(ns.Core.dest and ns.Core.dest.label, "Click Supply Crate for Crate of Supplies (0/1)", "on the crate")
+    -- crate 123 yd away, nearest boar 89 yd: 34 yd nearer
+    stub.pos = { x = -537, y = -537, inst = 0 }
+    stub.tick(2.5)
+    assert_eq(ns.Core.dest and ns.Core.dest.label, "Click Supply Crate for Crate of Supplies (0/1)", "locked for now")
+    stub.tick(31)
+    assert_eq(ns.Core.dest and ns.Core.dest.label, "Kill Mottled Boar (3/8)", "switched")
+    log[8] = nil
+    SlashCmdList.GPSFOREVER("quest off")
+  end)
+
+  it("friend mode: when the friend finishes a goal, you are led on without having to move", function()
+    local comms = stub.questie.modules.QuestieComms
+    stub.fire("CHAT_MSG_ADDON", "GPSForever", "T", "PARTY", "Anna-Realm") -- her GPS leads nowhere
+    comms.remoteQuestLogs[7] = { Anna = { { index = 1, id = 113, type = "m", fulfilled = 2, required = 8, finished = false } } }
+    comms.remoteQuestLogs[8] = { Anna = { { index = 1, id = 77, type = "o", fulfilled = 0, required = 1, finished = false } } }
+    stub.pos = { x = -400, y = -400, inst = 0 }
+    ns.QuestNav.SetFriend("Anna")
+    assert_eq(ns.Core.dest and ns.Core.dest.label, "Click Supply Crate (0/1)", "her crate first")
+    -- Anna clicks the crate: her Questie shares it, no quest event of ours
+    comms.remoteQuestLogs[8] = { Anna = { { index = 1, id = 77, type = "o", fulfilled = 1, required = 1, finished = true } } }
+    stub.tick(2.5)
+    assert_eq(ns.Core.dest and ns.Core.dest.label, "Kill Mottled Boar (2/8)", "on to her boars")
+    -- her boar count goes up: the arrow text follows
+    comms.remoteQuestLogs[7] = { Anna = { { index = 1, id = 113, type = "m", fulfilled = 5, required = 8, finished = false } } }
+    stub.tick(2.5)
+    assert_eq(ns.Core.dest and ns.Core.dest.label, "Kill Mottled Boar (5/8)", "her progress")
+    comms.remoteQuestLogs[7], comms.remoteQuestLogs[8] = nil, nil
+    SlashCmdList.GPSFOREVER("quest off")
+  end)
+
   it("/gps terrain on|off: off by default, saved, and the routes follow it", function()
     assert_eq(GPSForeverDB.terrain, false, "off by default")
     assert_eq(ns.Terrain.enabled, false)
