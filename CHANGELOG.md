@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.4.2
 
 - Removed the pin key and its button on the world map: while the map was open the chosen key (for example W) put a pin instead of doing its normal job. GPS Forever no longer takes any key or adds anything to the map's own clicks; pins are set with middle-click (or the game's Ctrl-click).
 - Following a friend whose GPS Forever runs: you are led to the exact spot their arrow points at (not your own pick of that goal's spots), and you follow along when they move on to the next spot.
