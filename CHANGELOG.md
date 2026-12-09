@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Removed the pin key and its button on the world map: while the map was open the chosen key (for example W) put a pin instead of doing its normal job. GPS Forever no longer takes any key or adds anything to the map's own clicks; pins are set with middle-click (or the game's Ctrl-click).
 - Following a friend whose GPS Forever runs: you are led to the exact spot their arrow points at (not your own pick of that goal's spots), and you follow along when they move on to the next spot.
 - Straight mode (the default) now draws the line straight too: on the world map and the minimap each walk is one straight line to where it ends (your goal, or the dock / flight master on the way), matching the arrow. `/gps arrow road` or Settings → "Line and arrow" brings back the road route.
 - Fixed: with the world map open, keys did nothing — Esc and M didn't close the map and W/A/S/D didn't move you. The "Pin key" button on the map was taking the keyboard the whole time; now it only does while you are choosing your pin key.

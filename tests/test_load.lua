@@ -1154,47 +1154,15 @@ return function(ns)
     ns.Core.ClearDest()
   end)
 
-  it("pin key: set it with the button on the map; while the map is open it puts or removes your pin at the mouse", function()
-    ns.Core.ClearDest()
-    local M = ns.MapLine
-    local b = M.keyButton
-    assert_true(b ~= nil, "a pin key button on the map")
-    GPSForeverDB.pinKey = nil
-    -- not waiting for a key: the button must not take the keyboard, or Esc, M and W/A/S/D die while the map is open
-    -- (9 Dec: a key script makes a frame take the keyboard; it was set from the start)
-    assert_true(not b:IsKeyboardEnabled(), "the button does not take the keyboard")
-    assert_eq(b:GetScript("OnKeyDown"), nil, "no key script while not waiting for a key")
-    b:Click("LeftButton")                           -- waiting for a key
-    assert_true(b.fs:GetText():find("Press a key", 1, true) ~= nil, b.fs:GetText())
-    assert_true(b:IsKeyboardEnabled(), "now it takes the next key")
-    b:GetScript("OnKeyDown")(b, "LSHIFT")           -- modifiers alone don't count
-    b:GetScript("OnKeyDown")(b, "Q")
-    assert_eq(GPSForeverDB.pinKey, "Q")
-    assert_true(not b:IsKeyboardEnabled(), "the keyboard is yours again")
-    assert_eq(b:GetScript("OnKeyDown"), nil, "and the key script is gone")
-    assert_true(b.fs:GetText():find("Q", 1, true) ~= nil, b.fs:GetText())
-    -- the map opens: the key works only now
+  it("the open map leaves every key alone: no pin key, no button on the map (9 Dec: W didn't walk)", function()
+    GPSForeverDB.pinKey = "W"                       -- an old saved pin key does nothing
     WorldMapFrame:Show()
-    WorldMapFrame:GetScript("OnShow")(WorldMapFrame)
-    assert_eq(stub.overrides.Q, "GPSForeverPinKey", "Q is the pin key while the map is open")
-    local sc = WorldMapFrame.ScrollContainer
-    sc.GetNormalizedCursorPosition = function() return 0.4, 0.6 end
-    sc.IsMouseOver = function() return true end
-    _G.GPSForeverPinKey:Click()
-    assert_true(ns.Core.dest ~= nil, "pin set at the mouse")
-    assert_near(ns.Core.dest.x, -400, 0.01)
-    _G.GPSForeverPinKey:Click()                       -- again on the pin: removed
-    assert_eq(ns.Core.dest, nil)
-    sc.IsMouseOver = function() return false end
-    _G.GPSForeverPinKey:Click()                       -- the mouse is not on the map: nothing
-    assert_eq(ns.Core.dest, nil)
-    -- the map closes: the key is yours again
-    WorldMapFrame:GetScript("OnHide")(WorldMapFrame)
-    assert_eq(stub.overrides.Q, nil)
-    -- right-click the button: no pin key
-    b:Click("RightButton")
-    assert_eq(GPSForeverDB.pinKey, nil)
-    sc.IsMouseOver = nil
+    local _on = WorldMapFrame:GetScript("OnShow"); if _on then _on(WorldMapFrame) end
+    local any = false
+    for _ in pairs(stub.overrides or {}) do any = true end
+    assert_true(not any, "no key taken over while the map is open")
+    assert_eq(ns.MapLine.keyButton, nil, "no pin key button on the map")
+    local _off = WorldMapFrame:GetScript("OnHide"); if _off then _off(WorldMapFrame) end
     WorldMapFrame:Hide()
   end)
 
@@ -1312,22 +1280,6 @@ return function(ns)
     assert_true(GPSForeverOptions and GPSForeverOptions:IsShown(), "options open")
     CloseSpecialWindows()
     assert_true(not GPSForeverOptions:IsShown(), "Esc closes our own window")
-    local b, sc = ns.MapLine.keyButton, WorldMapFrame.ScrollContainer
-    ns.MapLine.PlaceKeyButton()
-    local p = b:GetPointArgs()
-    assert_eq(p[1], "TOPLEFT"); assert_eq(p[2], sc)
-    assert_true(p[4] >= 60, "right of the round icon column at the map's left edge: x " .. tostring(p[4]))
-    -- dragged somewhere else: remembered
-    b.GetLeft = function() return 300 end
-    b.GetTop = function() return -40 end
-    b:GetScript("OnDragStart")(b)
-    b:GetScript("OnDragStop")(b)
-    assert_eq(GPSForeverDB.pinKeyPos and GPSForeverDB.pinKeyPos[1], 300)
-    assert_eq(GPSForeverDB.pinKeyPos[2], -40)
-    p = b:GetPointArgs()
-    assert_eq(p[4], 300); assert_eq(p[5], -40)
-    b.GetLeft, b.GetTop = nil, nil
-    GPSForeverDB.pinKeyPos = nil
   end)
 
   it("quests: taking a new quest (or handing one in) picks the closest goal again", function()
@@ -1482,14 +1434,14 @@ return function(ns)
     SlashCmdList.GPSFOREVER("quest closest")
     ns.UI.ToggleOptions(true)
     WorldMapFrame:Show()
-    WorldMapFrame:GetScript("OnShow")(WorldMapFrame)
+    local _on = WorldMapFrame:GetScript("OnShow"); if _on then _on(WorldMapFrame) end
     local takers = {}
     for _, f in ipairs(stub.frames) do
       if f.IsKeyboardEnabled and f:IsKeyboardEnabled() and not f:GetPropagateKeyboardInput() then takers[#takers + 1] = tostring(rawget(f, "__name")) end
     end
     assert_eq(#takers, 0, "frames swallowing keys: " .. table.concat(takers, ", "))
     ns.UI.ToggleOptions(false)
-    WorldMapFrame:GetScript("OnHide")(WorldMapFrame)
+    local _off = WorldMapFrame:GetScript("OnHide"); if _off then _off(WorldMapFrame) end
     WorldMapFrame:Hide()
     SlashCmdList.GPSFOREVER("quest off")
   end)

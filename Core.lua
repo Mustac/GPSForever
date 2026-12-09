@@ -342,7 +342,7 @@ end
 
 -- your own pin (asked 8 Dec "we do not have custom pin, we use that map's pin"): GPS Forever's pin, drawn by
 -- MapLine and MiniDots, saved in GPSForeverDB.mine = {x, y, inst, zones = {list}, map, mx, my}. Middle-click,
--- the pin key and /gps x y put it; a Ctrl-click (the game's own map pin) replaces it, and the other way round.
+-- middle-click and /gps x y put it; a Ctrl-click (the game's own map pin) replaces it, and the other way round.
 function Core.MyPin() return GPSForeverDB and GPSForeverDB.mine end
 
 function Core.FollowMine()
@@ -705,6 +705,7 @@ f:SetScript("OnEvent", function(_, event, a1, a2, a3)
     GPSForeverDB = GPSForeverDB or {}
     copyDefaults(GPSForeverDB, DEFAULTS)
     Core.roads = Roads.New(GPSForeverDB.roads)
+    GPSForeverDB.pinKey, GPSForeverDB.pinKeyPos = nil, nil -- the pin key is gone (9 Dec): forget the old setting
     Core.ApplyTerrain()
     Core.ApplyArrow()
   elseif event == "PLAYER_LOGIN" then
