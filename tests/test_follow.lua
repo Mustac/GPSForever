@@ -189,4 +189,18 @@ return function(ns)
     local c = F.Anchors(r, st, P(37, 1), 7)
     assert_eq(c[1].x, 42, "35 passed")
   end)
+
+  it("straight arrow: on a walk it points at the walk's end (the goal), not along the road", function()
+    local r = { total = 100, legs = {
+      { mode = "walk", from = P(0, 0), to = P(1000, 0), points = { P(0, 0), P(0, 500), P(1000, 500), P(1000, 0) } } } }
+    local s = { leg = 1, lastReroute = 0 }
+    F.STRAIGHT = false
+    local x, y = F.Target(r, s, P(0, 10))
+    assert_near(x, 0, 0.01); assert_true(y > 10, "along the road (north first)")
+    F.STRAIGHT = true
+    x, y = F.Target(r, s, P(0, 10))
+    assert_near(x, 1000, 0.01); assert_near(y, 0, 0.01)
+    assert_near(F.Left(r.legs[1], s, P(0, 10)), math.sqrt(1000 * 1000 + 100), 0.01, "yards left: straight to it")
+    F.STRAIGHT = nil
+  end)
 end

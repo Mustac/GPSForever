@@ -118,8 +118,13 @@ function Follow.Progress(leg, state, pos)
   return state.s or s
 end
 
+-- Follow.STRAIGHT (asked 9 Dec "make arrow not follow road, just a point on the map and a straight arrow"): on a walk
+-- the arrow points straight at where the walk ends (your goal, or the dock / flight master on the way) and the yards
+-- shown are the straight distance. The line on the map still shows the way.
+
 -- yards left on a walk leg from where you are
 function Follow.Left(leg, state, pos)
+  if Follow.STRAIGHT then return Geo.Dist(pos.x, pos.y, leg.to.x, leg.to.y) end
   local s = Follow.Progress(leg, state, pos)
   local c = cumulative(leg)
   local x, y = pointAt(leg, s)
@@ -132,6 +137,7 @@ function Follow.Target(route, state, pos)
   if not leg then return nil end
   if leg.mode == "walk" then
     local s = Follow.Progress(leg, state, pos)
+    if Follow.STRAIGHT then return leg.to.x, leg.to.y end
     return pointAt(leg, s + Follow.LOOKAHEAD)
   end
   -- boat/flight/...: first get to where it starts

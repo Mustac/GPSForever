@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The arrow points straight at your goal (or at the dock / flight master on the way); the yards shown are the straight distance. `/gps arrow road` or Settings → The arrow brings back the arrow that follows the road.
+- Quests: the 30 s check switches once another goal is 30 yd nearer, also while following a friend whose GPS is quiet; a friend's quest progress (shared by their Questie) leads you on at once, without moving.
 - Quests: every 30 seconds, if another goal is now clearly closer than the one you are on, GPS Forever switches to it (not a goal you clicked yourself, and not while you are at a goal or in its hunting area).
 - Terrain (try it with `/gps terrain on`, off by default): cliffs, mountains and deep water read from the game's own map (both continents). A walk with a cliff in the way goes round it, the blue line bends round it, and a road round a mountain beats climbing over it.
 - Route searches are faster.
