@@ -922,14 +922,17 @@ local function freshPick()
 end
 QN.FreshPick = freshPick
 
--- every RECHECK seconds (asked 9 Dec): if another goal is now closer than the one we are locked on (by SWITCH yards,
--- so two goals about as far don't flip-flop), go there instead. Not a goal you clicked, not while waiting at a goal or
--- in its hunting area, and not while following a friend whose GPS says which goal they are on.
+-- every RECHECK seconds (asked 9 Dec: "every 30 sec check which goal is closest"): the closest goal of all wins, if it is
+-- RECHECK_GAP yards nearer than the one you are on (only so two goals as far apart don't swap every time). Also while you
+-- are at a goal or in a hunting area. Not a goal you clicked, and not while following a friend whose GPS says which goal
+-- they are on. (On the move the looks every 2 s keep the wider SWITCH margin, so the arrow doesn't flip as you walk.)
 QN.RECHECK = 30
+QN.RECHECK_GAP = 5
 function QN.Recheck()
   if not GPSForeverDB then return false end
   local d = db()
-  if d.mode == "off" or holding or not target or not questie() or manualPin() then return false end
+  local cur = target or holding
+  if d.mode == "off" or not cur or not questie() or manualPin() then return false end
   if d.mode == "friend" and ns.Sync and ns.Sync.Target(d.friend) then return false end
   local c = QN.chosen
   if c and lock and c.quest == lock.quest and c.goal == lock.goal then return false end
@@ -937,17 +940,20 @@ function QN.Recheck()
   if not pos then return false end
   local t = Pick.Pick(questList(), pos,
     { mode = d.mode, quest = d.quest, objective = d.objective, visited = visited, now = GetTime() })
-  if not t or (t.questId == target.questId and t.goal == target.goal) then return false end
+  if not t or (t.questId == cur.questId and t.goal == cur.goal) then return false end
   local Dist = ns.Geo.Dist
-  local now = t.inst == pos.inst and Dist(pos.x, pos.y, t.x, t.y) or math.huge
-  local cur = target.inst == pos.inst and Dist(pos.x, pos.y, target.x, target.y) or math.huge
-  if now < cur - SWITCH then
-    navLog(("30 s check: %s %.0f yd is nearer than %s %.0f yd: switch"):format(t.text or "?", now, target.text or "?", cur))
+  local function far(p) return p.inst == pos.inst and Dist(pos.x, pos.y, p.x, p.y) or math.huge end
+  local now, curYd = far(t), far(cur)
+  if holding and holding.kind == "area" then
+    for _, sp in ipairs(holding.spots or {}) do curYd = math.min(curYd, far(sp)) end
+  end
+  if now < curYd - QN.RECHECK_GAP then
+    navLog(("30 s check: %s %.0f yd is nearer than %s %.0f yd: switch"):format(t.text or "?", now, cur.text or "?", curYd))
     freshPick()
     QN.Update(true)
     return true
   end
-  navLog(("30 s check: keep %s %.0f yd (nearest other %s %.0f yd)"):format(target.text or "?", cur, t.text or "?", now))
+  navLog(("30 s check: keep %s %.0f yd (nearest other %s %.0f yd)"):format(cur.text or "?", curYd, t.text or "?", now))
   return false
 end
 local newQuest            -- {id, untilT}: a quest you just took that Questie doesn't know yet

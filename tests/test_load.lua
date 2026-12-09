@@ -1360,6 +1360,26 @@ return function(ns)
     SlashCmdList.GPSFOREVER("quest off")
   end)
 
+  it("every 30 s the closest goal wins, even if only a little nearer", function()
+    local log = stub.questie.modules.QuestLogCache.questLog_DO_NOT_MODIFY
+    ns.Core.ClearDest()
+    stub.questie.quest.IsComplete = function() return 0 end
+    stub.pos = { x = -480, y = -480, inst = 0 }
+    SlashCmdList.GPSFOREVER("quest closest")
+    log[8] = { title = "Supplies" }
+    stub.questie.update(8, 1, 0)
+    ns.QuestNav.FreshPick(); ns.QuestNav.Update(true)
+    assert_eq(ns.Core.dest and ns.Core.dest.label, "Click Supply Crate for Crate of Supplies (0/1)", "on the crate")
+    -- crate 113 yd, nearest boar 99 yd: on the move that is not enough to switch
+    stub.pos = { x = -530, y = -530, inst = 0 }
+    stub.tick(2.5)
+    assert_eq(ns.Core.dest and ns.Core.dest.label, "Click Supply Crate for Crate of Supplies (0/1)", "kept on the move")
+    stub.tick(31)
+    assert_eq(ns.Core.dest and ns.Core.dest.label, "Kill Mottled Boar (3/8)", "the 30 s check: the closest goal")
+    log[8] = nil
+    SlashCmdList.GPSFOREVER("quest off")
+  end)
+
   it("tracked: a goal you clicked in the goals window stays, also past the 30 s check", function()
     local log = stub.questie.modules.QuestLogCache.questLog_DO_NOT_MODIFY
     ns.Core.ClearDest()

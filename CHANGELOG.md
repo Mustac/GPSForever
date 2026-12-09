@@ -5,6 +5,7 @@
 - Quests (Closest and Tracked): no goal is held until it is done any more. Each time GPS Forever looks again (every 2 seconds once you have moved), a goal of any quest that is 30 yd nearer takes over. It still stays while you are at a goal or in its hunting area; in Tracked a goal you clicked stays.
 - Closest picks by itself: clicking a goal in the goals window does nothing in Closest (use Tracked or This quest to choose).
 - You are never in the list of people to follow.
+- Every 30 seconds the closest goal of all wins (if it is at least 5 yd nearer), also while you are at a goal or in a hunting area.
 
 ## 1.4.0
 
