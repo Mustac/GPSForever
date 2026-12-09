@@ -35,8 +35,9 @@ def classes(g):
     N = f.shape[0] // K
     def m(a): return a.reshape(N, K, N, K).mean((1, 3))
     exists = m((f & 1).astype(float)) > 0
-    steep = m((st >= 2).astype(float)) >= 0.35
-    steep = ndimage.binary_closing(steep, structure=np.ones((3, 3))) | steep
+    # at least half the cell steep. No gap-closing: in Thousand Needles it filled the flat canyon floor between the
+    # needles (9 Dec, "showing wrong": walking there cost more than a trip through Stormwind)
+    steep = m((st >= 2).astype(float)) >= 0.5
     depth = g['liq'].astype(np.int32) - g['h'].astype(np.int32)
     swim = m(((g['liq'] > -32768) & (depth > 1)).astype(float)) > 0.5
     deep = m((f & 8 > 0).astype(float)) > 0.5

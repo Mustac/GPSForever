@@ -208,8 +208,10 @@ Route.MEASURE_ROUNDS = 4
 local function measure(g, path, edges)
   local changed = 0
   for k, e in ipairs(edges) do
-    if e.measure and not e.way then
-      local a, b = g.nodes[path[k]], g.nodes[path[k + 1]]
+    local a, b = g.nodes[path[k]], g.nodes[path[k + 1]]
+    if e.measure and not e.way and ns.Geo.Dist(a.x, a.y, b.x, b.y) > ns.Terrain.MAX_YARDS then
+      e.measure = nil
+    elseif e.measure and not e.way then
       local pts, yards, weighted = ns.Terrain.Path(a.inst, a.x, a.y, b.x, b.y)
       e.measure = nil
       if pts then

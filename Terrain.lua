@@ -17,10 +17,13 @@ T.COST = { [0] = 1, [1] = 1.5, [2] = 60, [3] = 80 }
 -- the quick estimate used while searching (Extra) is milder: a line over a cliff is often a few yards from a way
 -- round it. The route's own walks are then measured for real (Path) and searched again if they cost more.
 T.GUESS = { [0] = 1, [1] = 1.5, [2] = 4, [3] = 6 }
-T.MAX_NODES = 40000
+T.MAX_NODES = 8000
+T.MAX_YARDS = 2500 -- a walk longer than this is not measured (Path): it keeps the search's guess
+-- the path search leans toward the goal (weighted A*): a little less than the shortest way round, many times faster
+T.LEAN = 1.4
 
-local decoded = {}
-function T.Reset() decoded = {} end
+local decoded, cache, cached = {}, {}, 0
+function T.Reset() decoded, cache, cached = {}, {}, 0 end
 
 local function data() return ns.TerrainData end
 
@@ -192,8 +195,24 @@ local SQ2 = sqrt(2)
 -- A* over the cells in a box round the two ends. Returns points (the ends exact, bends at cell centres, pulled
 -- straight wherever a straight piece costs no more than the cells it replaces), yards walked, weighted yards.
 -- nil when there is no data or the box runs out of room.
+-- ways already measured, by their ends to the yard: a reroute while you walk measures the same later steps again
+local function pathKey(inst, x1, y1, x2, y2)
+  return inst .. ":" .. floor(x1) .. ":" .. floor(y1) .. ":" .. floor(x2) .. ":" .. floor(y2)
+end
+local find
 function T.Path(inst, x1, y1, x2, y2)
   if not T.Has(inst) then return nil end
+  local key = pathKey(inst, x1, y1, x2, y2)
+  local hit = cache[key]
+  if hit then return hit[1], hit[2], hit[3] end
+  local pts, yards, weighted = find(inst, x1, y1, x2, y2)
+  if cached >= 300 then cache, cached = {}, 0 end
+  cache[key] = { pts, yards, weighted }
+  cached = cached + 1
+  return pts, yards, weighted
+end
+
+function find(inst, x1, y1, x2, y2)
   local cs, cells = size()
   local r1, c1 = toCell(x1, y1)
   local r2, c2 = toCell(x2, y2)
@@ -206,7 +225,7 @@ function T.Path(inst, x1, y1, x2, y2)
   local function id(r, c) return (r - rlo) * W + (c - clo) end
   local function h(r, c)
     local dr, dc = abs(r - r2), abs(c - c2)
-    return (max(dr, dc) + (SQ2 - 1) * min(dr, dc)) * cs
+    return (max(dr, dc) + (SQ2 - 1) * min(dr, dc)) * cs * T.LEAN
   end
   local g, from, closed = {}, {}, {}
   local s, goal = id(r1, c1), id(r2, c2)
@@ -223,11 +242,15 @@ function T.Path(inst, x1, y1, x2, y2)
       local r, c = rlo + floor(cur / W), clo + cur % W
       for _, d in ipairs(DIRS) do
         local nr, nc = r + d[1], c + d[2]
-        if nr >= rlo and nr <= rhi and nc >= clo and nc <= chi then
+        local diag = d[1] ~= 0 and d[2] ~= 0
+        -- no slipping diagonally between two cliff cells that touch at a corner
+        local squeeze = diag and (COST[cell(inst, r + d[1], c)] or 1) >= COST[2]
+          and (COST[cell(inst, r, c + d[2])] or 1) >= COST[2]
+        if not squeeze and nr >= rlo and nr <= rhi and nc >= clo and nc <= chi then
           local nid = id(nr, nc)
           if not closed[nid] then
             local cls = (nid == goal) and 0 or cell(inst, nr, nc)
-            local step = (d[1] ~= 0 and d[2] ~= 0) and cs * SQ2 or cs
+            local step = diag and cs * SQ2 or cs
             local ng = g[cur] + step * (COST[cls] or 1)
             if not g[nid] or ng < g[nid] then
               g[nid], from[nid] = ng, cur
