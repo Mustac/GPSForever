@@ -251,13 +251,20 @@ local function remoteQuest(questId, objectives)
   return out
 end
 
+-- you, by name without realm: never someone to follow (9 Dec: "you should not be able to track yourself")
+local function isMe(n)
+  local me = UnitName and UnitName("player")
+  return me ~= nil and n ~= nil and (n == me or n:gsub("%-.*$", "") == me)
+end
+QN.IsMe = isMe
+
 -- the group members whose Questie shares their quests with us, sorted
 function QN.Friends()
   local names, seen = {}, {}
   local logs = Q and Q.Comms and Q.Comms.remoteQuestLogs
   for _, players in pairs(logs or {}) do
     for name in pairs(players) do
-      if not seen[name] then seen[name] = true; names[#names + 1] = name end
+      if not seen[name] and not isMe(name) then seen[name] = true; names[#names + 1] = name end
     end
   end
   table.sort(names)
@@ -971,7 +978,15 @@ function update(force)
     completeSeen = seen
     if fresh then freshPick(); force = true end
   end
-  local opts = { mode = d.mode, quest = d.quest, objective = d.objective, visited = visited, now = now, lock = lock }
+  -- Closest and Tracked hold no goal (9 Dec: "quest arrow should check and change if there is some quest that is
+  -- closer"): every look picks the nearest goal again; the current one stays only while it is within SWITCH yards of the
+  -- best (below), and while you are at it or in its hunting area (holding). A goal you clicked in Tracked stays.
+  local pickLock = lock
+  if d.mode == "closest" or d.mode == "tracked" then
+    local c = QN.chosen
+    pickLock = (c and lock and c.quest == lock.quest and c.goal == lock.goal) and lock or nil
+  end
+  local opts = { mode = d.mode, quest = d.quest, objective = d.objective, visited = visited, now = now, lock = pickLock }
   rebuildWanted(quests)
   -- following a friend whose GPS runs: the goal they are on right now
   local direct
@@ -1071,7 +1086,7 @@ function update(force)
     end
     local stillWanted = false
     local again = Pick.Pick(quests, { x = target.x, y = target.y, inst = target.inst },
-      { mode = d.mode, quest = d.quest, objective = d.objective, visited = visited, now = now, lock = lock })
+      { mode = d.mode, quest = d.quest, objective = d.objective, visited = visited, now = now, lock = opts.lock })
     if again and again.x == target.x and again.y == target.y then stillWanted = true end
     if stillWanted and dist(t) > dist(target) - SWITCH then
       if again.text ~= target.text then setTarget(again) end
@@ -1164,7 +1179,7 @@ function QN.MenuItems()
   if d.quest then mode("quest", "Q") end
   -- friends: group members, plus anyone whose quests or GPS goal we have
   local names, seen = {}, {}
-  local function name(n) if n and not seen[n] then seen[n] = true; names[#names + 1] = n end end
+  local function name(n) if n and not seen[n] and not isMe(n) then seen[n] = true; names[#names + 1] = n end end
   local Sync = ns.Sync
   if Sync then for _, n in ipairs(Sync.Members()) do name(n) end end
   local shared = {}
@@ -1241,6 +1256,7 @@ end
 
 -- follow this group member
 function QN.SetFriend(name)
+  if isMe(name) then return end
   db().friend = name
   QN.Set("friend")
 end

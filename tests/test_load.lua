@@ -540,7 +540,7 @@ return function(ns)
     SlashCmdList.GPSFOREVER("quest off")
   end)
 
-  it("goals window: shows what to kill / loot, click a line to go there, hides with navigation off", function()
+  it("goals window: shows what to kill / loot, no picking by hand in Closest, hides with navigation off", function()
     local log = stub.questie.modules.QuestLogCache.questLog_DO_NOT_MODIFY
     log[8] = { title = "Supplies" }
     stub.pos = { x = -590, y = -590, inst = 0 }
@@ -554,10 +554,11 @@ return function(ns)
     local crateRow
     for i, t in ipairs(texts) do if t:find("Supply Crate") then crateRow = i end end
     assert_true(crateRow ~= nil, "other quests listed too: " .. table.concat(texts, " | "))
+    local before = ns.Core.dest and ns.Core.dest.label
     W.ClickRow(crateRow)
-    assert_eq(ns.Core.dest and ns.Core.dest.label, "Click Supply Crate for Crate of Supplies (0/1)", "click leads there")
+    assert_eq(ns.Core.dest and ns.Core.dest.label, before, "Closest picks by itself: a click does nothing")
+    assert_eq(W.Texts()[1], "Boar Hunt", "still the boars on top")
     assert_eq(GPSForeverDB.quest.mode, "closest", "the mode stays")
-    assert_eq(W.Texts()[1], "Supplies", "now that quest is on top")
     -- the Options switch hides it
     ns.UI.ToggleOptions(true)
     ns.UI.options.goals:Click()
@@ -1304,7 +1305,7 @@ return function(ns)
     GPSForeverDB.pinKeyPos = nil
   end)
 
-  it("quests: taking a new quest (or handing one in) picks the closest goal again, even while locked on a goal", function()
+  it("quests: taking a new quest (or handing one in) picks the closest goal again", function()
     local log = stub.questie.modules.QuestLogCache.questLog_DO_NOT_MODIFY
     ns.Core.ClearDest()
     stub.questie.quest.IsComplete = function() return 0 end
@@ -1327,9 +1328,9 @@ return function(ns)
     assert_eq(ns.Core.dest and ns.Core.dest.label, "Click Supply Crate for Crate of Supplies (0/1)",
       "the new quest's goal is closer: led there")
     -- handing a quest in: picked again from scratch
-    stub.pos = { x = -560, y = -560, inst = 0 }  -- the boars are nearer now, but the crate goal is locked
+    stub.pos = { x = -560, y = -560, inst = 0 }  -- the boars are nearer now: Closest holds no goal, so they take over
     ns.QuestNav.Update(false)
-    assert_eq(ns.Core.dest and ns.Core.dest.label, "Click Supply Crate for Crate of Supplies (0/1)", "locked")
+    assert_eq(ns.Core.dest and ns.Core.dest.label, "Kill Mottled Boar (3/8)", "nearer goal")
     stub.fire("QUEST_TURNED_IN", 99, 0, 0)
     stub.tick(0.6)
     assert_eq(ns.Core.dest and ns.Core.dest.label, "Kill Mottled Boar (3/8)", "after a hand-in: the closest goal")
@@ -1337,49 +1338,59 @@ return function(ns)
     SlashCmdList.GPSFOREVER("quest off")
   end)
 
-  it("quests: every 30 s a goal that is now much closer takes over from the locked one (not one you clicked)", function()
+  it("closest: as you move, a goal of another quest that is 30 yd nearer takes over (nothing locked)", function()
     local log = stub.questie.modules.QuestLogCache.questLog_DO_NOT_MODIFY
     ns.Core.ClearDest()
     stub.questie.quest.IsComplete = function() return 0 end
-    log[8] = nil
     stub.pos = { x = -480, y = -480, inst = 0 }
     SlashCmdList.GPSFOREVER("quest closest")
     log[8] = { title = "Supplies" }
     stub.questie.update(8, 1, 0)
     ns.QuestNav.FreshPick(); ns.QuestNav.Update(true)
     assert_eq(ns.Core.dest and ns.Core.dest.label, "Click Supply Crate for Crate of Supplies (0/1)", "on the crate")
-    -- you walk off toward the boars: the crate stays the goal for now
-    stub.pos = { x = -560, y = -560, inst = 0 }
-    stub.tick(0.6)
-    stub.tick(20)
-    assert_eq(ns.Core.dest and ns.Core.dest.label, "Click Supply Crate for Crate of Supplies (0/1)", "locked for now")
-    stub.tick(11)
-    assert_eq(ns.Core.dest and ns.Core.dest.label, "Kill Mottled Boar (3/8)", "30 s on: the closer goal")
-    -- a goal you clicked yourself stays
-    ns.QuestNav.Go(8, 1)
-    assert_eq(ns.Core.dest and ns.Core.dest.label, "Click Supply Crate for Crate of Supplies (0/1)", "clicked")
-    stub.tick(31)
-    assert_eq(ns.Core.dest and ns.Core.dest.label, "Click Supply Crate for Crate of Supplies (0/1)", "kept")
+    -- crate 123 yd away, nearest boar 89 yd: 34 yd nearer -> the next look (you moved 80 yd) switches
+    stub.pos = { x = -537, y = -537, inst = 0 }
+    stub.tick(2.5)
+    assert_eq(ns.Core.dest and ns.Core.dest.label, "Kill Mottled Boar (3/8)", "switched without waiting")
+    -- back toward the crate, but only a little nearer than the boars: no flip-flop
+    stub.pos = { x = -527, y = -527, inst = 0 }
+    stub.tick(2.5)
+    assert_eq(ns.Core.dest and ns.Core.dest.label, "Kill Mottled Boar (3/8)", "kept: not 30 yd nearer")
     log[8] = nil
     SlashCmdList.GPSFOREVER("quest off")
   end)
 
-  it("quests: the 30 s check switches once the other goal is 30 yd nearer (not only when far nearer)", function()
+  it("tracked: a goal you clicked in the goals window stays, also past the 30 s check", function()
     local log = stub.questie.modules.QuestLogCache.questLog_DO_NOT_MODIFY
     ns.Core.ClearDest()
     stub.questie.quest.IsComplete = function() return 0 end
-    stub.pos = { x = -480, y = -480, inst = 0 }
-    SlashCmdList.GPSFOREVER("quest closest")
+    stub.pos = { x = -560, y = -560, inst = 0 }
     log[8] = { title = "Supplies" }
+    stub.tracked = stub.tracked or {}
+    stub.tracked[7], stub.tracked[8] = true, true
+    SlashCmdList.GPSFOREVER("quest tracked")
     stub.questie.update(8, 1, 0)
-    ns.QuestNav.FreshPick(); ns.QuestNav.Update(true)
-    assert_eq(ns.Core.dest and ns.Core.dest.label, "Click Supply Crate for Crate of Supplies (0/1)", "on the crate")
-    -- crate 123 yd away, nearest boar 89 yd: 34 yd nearer
+    ns.QuestNav.Go(8, 1)
+    assert_eq(ns.Core.dest and ns.Core.dest.label, "Click Supply Crate for Crate of Supplies (0/1)", "clicked")
+    stub.tick(2.5); stub.tick(31)
+    assert_eq(ns.Core.dest and ns.Core.dest.label, "Click Supply Crate for Crate of Supplies (0/1)", "kept")
+    log[8] = nil
+    stub.tracked[7], stub.tracked[8] = nil, nil
+    SlashCmdList.GPSFOREVER("quest off")
+  end)
+
+  it("the 30 s check: standing still, a closer goal still takes over", function()
+    local log = stub.questie.modules.QuestLogCache.questLog_DO_NOT_MODIFY
+    ns.Core.ClearDest()
+    stub.questie.quest.IsComplete = function() return 0 end
     stub.pos = { x = -537, y = -537, inst = 0 }
-    stub.tick(2.5)
-    assert_eq(ns.Core.dest and ns.Core.dest.label, "Click Supply Crate for Crate of Supplies (0/1)", "locked for now")
+    SlashCmdList.GPSFOREVER("quest closest")
+    ns.QuestNav.Update(true)
+    assert_eq(ns.Core.dest and ns.Core.dest.label, "Kill Mottled Boar (3/8)")
+    -- the crate quest arrives without a quest event; the crate is 155 yd, boars 89: stays
+    log[8] = { title = "Supplies" }
     stub.tick(31)
-    assert_eq(ns.Core.dest and ns.Core.dest.label, "Kill Mottled Boar (3/8)", "switched")
+    assert_eq(ns.Core.dest and ns.Core.dest.label, "Kill Mottled Boar (3/8)", "boars nearer: kept")
     log[8] = nil
     SlashCmdList.GPSFOREVER("quest off")
   end)
@@ -1401,6 +1412,24 @@ return function(ns)
     stub.tick(2.5)
     assert_eq(ns.Core.dest and ns.Core.dest.label, "Kill Mottled Boar (5/8)", "her progress")
     comms.remoteQuestLogs[7], comms.remoteQuestLogs[8] = nil, nil
+    SlashCmdList.GPSFOREVER("quest off")
+  end)
+
+  it("you are never in the list of people to follow", function()
+    local comms = stub.questie.modules.QuestieComms
+    stub.names = stub.names or {}
+    stub.names.player = "Zyxon"
+    comms.remoteQuestLogs[8] = { Zyxon = { { index = 1, id = 77, type = "o", fulfilled = 0, required = 1, finished = false } },
+      Anna = { { index = 1, id = 77, type = "o", fulfilled = 0, required = 1, finished = false } } }
+    local friends = ns.QuestNav.Friends()
+    assert_eq(#friends, 1); assert_eq(friends[1], "Anna")
+    for _, item in ipairs(ns.QuestNav.MenuItems()) do
+      assert_true(not (item.label or ""):find("Zyxon"), "not yourself: " .. tostring(item.label))
+    end
+    ns.QuestNav.SetFriend("Zyxon")
+    assert_true(GPSForeverDB.quest.friend ~= "Zyxon", "can't follow yourself")
+    comms.remoteQuestLogs[8] = nil
+    stub.names.player = nil
     SlashCmdList.GPSFOREVER("quest off")
   end)
 

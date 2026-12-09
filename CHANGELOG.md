@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Quests (Closest and Tracked): no goal is held until it is done any more. Each time GPS Forever looks again (every 2 seconds once you have moved), a goal of any quest that is 30 yd nearer takes over. It still stays while you are at a goal or in its hunting area; in Tracked a goal you clicked stays.
+- Closest picks by itself: clicking a goal in the goals window does nothing in Closest (use Tracked or This quest to choose).
+- You are never in the list of people to follow.
+
 ## 1.4.0
 
 - The arrow points straight at your goal (or at the dock / flight master on the way); the yards shown are the straight distance. `/gps arrow road` or Settings → The arrow brings back the arrow that follows the road.

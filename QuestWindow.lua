@@ -51,6 +51,8 @@ local function click(row)
     QN.TrackRegion(d.plain, not d.checked) -- the zone row: same as its tick
   elseif d.kind == "use" then
     return -- the item is used with the button by the GPS arrow (or from your bags)
+  elseif GPSForeverDB and GPSForeverDB.quest.mode == "closest" then
+    return -- Closest picks the nearest goal by itself: no picking by hand (9 Dec)
   elseif not d.isTitle then
     if not d.done then QN.Go(d.questId, d.goal) end
   elseif d.first ~= nil then
@@ -100,7 +102,11 @@ local function Row(i)
     elseif d.kind == "use" then
       GameTooltip:AddLine("Use it with the item button next to the GPS arrow, or from your bags", 0.18, 0.55, 1.0)
     else
-      GameTooltip:AddLine("Click: lead me there", 0.18, 0.55, 1.0)
+      if GPSForeverDB and GPSForeverDB.quest.mode == "closest" then
+        GameTooltip:AddLine("Closest leads to the nearest goal by itself", 0.55, 0.6, 0.65)
+      else
+        GameTooltip:AddLine("Click: lead me there", 0.18, 0.55, 1.0)
+      end
     end
     GameTooltip:Show()
   end)
