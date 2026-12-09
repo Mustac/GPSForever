@@ -16,7 +16,19 @@ Object = {
   __index = function(t, k)
     if NUMBERS[k] then return function() return NUMBERS[k] end end
     if k == "SetScript" then
-      return function(self, what, fn) self.__scripts[what] = fn end
+      return function(self, what, fn)
+        self.__scripts[what] = fn
+        -- as in the game: a key script makes the frame take the keyboard (while it is shown)
+        if fn and (what == "OnKeyDown" or what == "OnKeyUp" or what == "OnChar") then rawset(self, "__keyboard", true) end
+      end
+    elseif k == "EnableKeyboard" then
+      return function(self, on) rawset(self, "__keyboard", not not on) end
+    elseif k == "IsKeyboardEnabled" then
+      return function(self) return rawget(self, "__keyboard") == true end
+    elseif k == "SetPropagateKeyboardInput" then
+      return function(self, on) rawset(self, "__propagate", not not on) end
+    elseif k == "GetPropagateKeyboardInput" then
+      return function(self) return rawget(self, "__propagate") == true end
     elseif k == "GetScript" then
       return function(self, what) return self.__scripts[what] end
     elseif k == "HookScript" then

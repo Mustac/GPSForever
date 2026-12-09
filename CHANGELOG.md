@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: with the world map open, keys did nothing — Esc and M didn't close the map and W/A/S/D didn't move you. The "Pin key" button on the map was taking the keyboard the whole time; now it only does while you are choosing your pin key.
+
 ## 1.4.1
 
 - Quests (Closest and Tracked): no goal is held until it is done any more. Each time GPS Forever looks again (every 2 seconds once you have moved), a goal of any quest that is 30 yd nearer takes over. It still stays while you are at a goal or in its hunting area; in Tracked a goal you clicked stays.

@@ -1142,11 +1142,18 @@ return function(ns)
     local b = M.keyButton
     assert_true(b ~= nil, "a pin key button on the map")
     GPSForeverDB.pinKey = nil
+    -- not waiting for a key: the button must not take the keyboard, or Esc, M and W/A/S/D die while the map is open
+    -- (9 Dec: a key script makes a frame take the keyboard; it was set from the start)
+    assert_true(not b:IsKeyboardEnabled(), "the button does not take the keyboard")
+    assert_eq(b:GetScript("OnKeyDown"), nil, "no key script while not waiting for a key")
     b:Click("LeftButton")                           -- waiting for a key
     assert_true(b.fs:GetText():find("Press a key", 1, true) ~= nil, b.fs:GetText())
+    assert_true(b:IsKeyboardEnabled(), "now it takes the next key")
     b:GetScript("OnKeyDown")(b, "LSHIFT")           -- modifiers alone don't count
     b:GetScript("OnKeyDown")(b, "Q")
     assert_eq(GPSForeverDB.pinKey, "Q")
+    assert_true(not b:IsKeyboardEnabled(), "the keyboard is yours again")
+    assert_eq(b:GetScript("OnKeyDown"), nil, "and the key script is gone")
     assert_true(b.fs:GetText():find("Q", 1, true) ~= nil, b.fs:GetText())
     -- the map opens: the key works only now
     WorldMapFrame:Show()
@@ -1450,6 +1457,22 @@ return function(ns)
     assert_true(GPSForeverDB.quest.friend ~= "Zyxon", "can't follow yourself")
     comms.remoteQuestLogs[8] = nil
     stub.names.player = nil
+    SlashCmdList.GPSFOREVER("quest off")
+  end)
+
+  it("with the map open and navigation on, no GPS Forever frame takes the keyboard", function()
+    SlashCmdList.GPSFOREVER("quest closest")
+    ns.UI.ToggleOptions(true)
+    WorldMapFrame:Show()
+    WorldMapFrame:GetScript("OnShow")(WorldMapFrame)
+    local takers = {}
+    for _, f in ipairs(stub.frames) do
+      if f.IsKeyboardEnabled and f:IsKeyboardEnabled() and not f:GetPropagateKeyboardInput() then takers[#takers + 1] = tostring(rawget(f, "__name")) end
+    end
+    assert_eq(#takers, 0, "frames swallowing keys: " .. table.concat(takers, ", "))
+    ns.UI.ToggleOptions(false)
+    WorldMapFrame:GetScript("OnHide")(WorldMapFrame)
+    WorldMapFrame:Hide()
     SlashCmdList.GPSFOREVER("quest off")
   end)
 

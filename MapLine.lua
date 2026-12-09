@@ -450,12 +450,25 @@ local function applyKey()
 end
 M.ApplyKey = applyKey
 
+-- The button takes the keyboard ONLY while it waits for your key. A key script makes a frame take the keyboard, and
+-- this button sits on the world map: with the script set all the time it swallowed every key while the map was open
+-- (Esc, M, W/A/S/D — 9 Dec, "navigation is interfering with openmap ... I cant click esc ... cant move ... cant click
+-- m"). So the script is set when you click the button and taken away again as soon as a key comes.
+local onKey
 local function stopCapture()
   capturing = false
   if keyBtn then
+    keyBtn:SetScript("OnKeyDown", nil)
     keyBtn:EnableKeyboard(false)
     if keyBtn.SetPropagateKeyboardInput then pcall(keyBtn.SetPropagateKeyboardInput, keyBtn, true) end
   end
+  keyLabel()
+end
+local function startCapture()
+  capturing = true
+  keyBtn:SetScript("OnKeyDown", onKey)
+  keyBtn:EnableKeyboard(true)
+  if keyBtn.SetPropagateKeyboardInput then pcall(keyBtn.SetPropagateKeyboardInput, keyBtn, false) end
   keyLabel()
 end
 
@@ -508,20 +521,19 @@ local function buildKey()
       return
     end
     if InCombatLockdown() then Core.Print("set the pin key after combat") return end
-    capturing = not capturing
-    self:EnableKeyboard(capturing)
-    if self.SetPropagateKeyboardInput then pcall(self.SetPropagateKeyboardInput, self, not capturing) end
-    keyLabel()
+    if capturing then stopCapture() else startCapture() end
   end)
-  keyBtn:SetScript("OnKeyDown", function(_, key)
-    if not capturing or MODIFIER[key] then return end
+  onKey = function(_, key)
+    if not capturing then stopCapture() return end
+    if MODIFIER[key] then return end
     if key ~= "ESCAPE" then
       local mod = (IsAltKeyDown() and "ALT-" or "") .. (IsControlKeyDown() and "CTRL-" or "") .. (IsShiftKeyDown() and "SHIFT-" or "")
       GPSForeverDB.pinKey = mod .. key
     end
     stopCapture()
     applyKey()
-  end)
+  end
+  keyBtn:EnableKeyboard(false)
   keyBtn:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
     GameTooltip:AddLine("GPS Forever: pin key", 1, 1, 1)
