@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Straight mode: the line now runs from you straight to where the walk ends, also after you step off it. Before, it went from you to the nearest spot on the old line and only then to the goal, which made a corner.
+
 ## 1.4.2
 
 - Fixed: with the world map open, keys did nothing — Esc and M didn't close the map and W/A/S/D didn't move you. The "Pin key" button on the map took the keyboard, and the chosen pin key (for example W) placed a pin instead of doing its normal job. The pin key and its button are gone; GPS Forever no longer takes any key or adds anything to the map's own clicks. Pins: middle-click (or the game's Ctrl-click).

@@ -203,4 +203,45 @@ return function(ns)
     assert_near(F.Left(r.legs[1], s, P(0, 10)), math.sqrt(1000 * 1000 + 100), 0.01, "yards left: straight to it")
     F.STRAIGHT = nil
   end)
+
+  -- 10 Dec "still strange lines": off the start-goal line, the drawing went you -> nearest spot -> goal (a corner)
+  it("straight line: drawn from you straight to the goal, no corner, also after you step aside", function()
+    local function offLine(px, py, a, b)
+      local vx, vy = b.x - a.x, b.y - a.y
+      return math.abs((px - a.x) * vy - (py - a.y) * vx) / math.sqrt(vx * vx + vy * vy)
+    end
+    local r = { total = 100, legs = {
+      { mode = "walk", from = P(0, 0), to = P(1000, 0), points = { P(0, 0), P(1000, 0) } } } }
+    local s = { leg = 1, lastReroute = 0 }
+    F.STRAIGHT = true
+    for _, me in ipairs({ P(300, 100), P(320, 140), P(500, -60) }) do
+      local parts = F.Remaining(r, s, me)
+      local goal = r.legs[1].to
+      for _, p in ipairs(parts[1].pts) do
+        assert_true(offLine(p.x, p.y, me, goal) < 0.5, "map line point off the you-goal line")
+      end
+      local hx, hy = F.Head(r, s, me)
+      assert_true(math.abs(hx - me.x) < 0.5 and math.abs(hy - me.y) < 0.5, "minimap line starts at you")
+      local anchors = F.Anchors(r, s, me, 40)
+      assert_true(#anchors > 3)
+      for _, a in ipairs(anchors) do
+        assert_true(offLine(a.x, a.y, me, goal) < 0.5, "minimap point off the you-goal line")
+      end
+      local _, ev = F.Step(s, r, me, 100)
+      assert_eq(ev, nil, "no reroute for stepping aside")
+    end
+    F.STRAIGHT = nil
+  end)
+
+  it("straight line: minimap point keys change when the line moves, so old points are not kept", function()
+    local r = { total = 100, legs = {
+      { mode = "walk", from = P(0, 0), to = P(1000, 0), points = { P(0, 0), P(1000, 0) } } } }
+    local s = { leg = 1, lastReroute = 0 }
+    F.STRAIGHT = true
+    local a = F.Anchors(r, s, P(0, 0), 40)
+    local b = F.Anchors(r, s, P(0, 200), 40)
+    assert_true(a[1].key ~= b[1].key)
+    assert_true(tostring(b[1].key):match(":(%d+)$") ~= nil, "key still ends with the step number")
+    F.STRAIGHT = nil
+  end)
 end

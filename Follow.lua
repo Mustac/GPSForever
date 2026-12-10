@@ -5,6 +5,7 @@ local floor, TAU = math.floor, 2 * math.pi
 
 local Follow = {}
 ns.Follow = Follow
+local straighten -- below
 
 Follow.DONE = 15        -- yards, walk leg reached
 Follow.JUMP_DONE = 60   -- yards, after a boat/flight/hearth/teleport
@@ -27,8 +28,9 @@ end
 -- returns state, event (nil | "legdone" | "arrived" | "offroute")
 function Follow.Step(state, route, pos, now)
   if not pos or not route then return state, nil end
+  if not route.legs[state.leg] then return state, nil end
+  straighten(route, state, pos)
   local leg = route.legs[state.leg]
-  if not leg then return state, nil end
 
   local r = leg.mode == "walk" and Follow.DONE or Follow.JUMP_DONE
   local sameSpot = leg.mode ~= "walk" and leg.from and leg.from.inst == leg.to.inst
@@ -122,6 +124,26 @@ end
 -- the arrow points straight at where the walk ends (your goal, or the dock / flight master on the way) and the yards
 -- shown are the straight distance. The line on the map still shows the way.
 
+-- The line too (10 Dec "still strange lines"): the walk you are on is one straight line; once you are more than
+-- STRAIGHT_SLACK yards off it, it starts again from where you stand, so it never bends at "the nearest spot".
+-- leg.gen counts the restarts: it goes into the minimap point keys, so points of the old line are not kept.
+Follow.STRAIGHT_SLACK = 2
+function straighten(route, state, pos)
+  if not Follow.STRAIGHT or not route or not pos then return end
+  local leg = route.legs[state and state.leg or 1]
+  if not leg or leg.mode ~= "walk" or not leg.to or pos.inst ~= leg.to.inst then return end
+  local a, b = leg.points[1], leg.to
+  local vx, vy = b.x - a.x, b.y - a.y
+  local len2 = vx * vx + vy * vy
+  local t = len2 > 0 and ((pos.x - a.x) * vx + (pos.y - a.y) * vy) / len2 or 0
+  if t < 0 then t = 0 elseif t > 1 then t = 1 end
+  if #leg.points == 2 and Geo.Dist(pos.x, pos.y, a.x + vx * t, a.y + vy * t) <= Follow.STRAIGHT_SLACK then return end
+  leg.points = { { x = pos.x, y = pos.y, inst = pos.inst }, leg.points[#leg.points] }
+  leg.cum = nil
+  leg.gen = (leg.gen or 0) + 1
+  if state then state.s = nil end
+end
+
 -- yards left on a walk leg from where you are
 function Follow.Left(leg, state, pos)
   if Follow.STRAIGHT then return Geo.Dist(pos.x, pos.y, leg.to.x, leg.to.y) end
@@ -154,6 +176,7 @@ end
 function Follow.Remaining(route, state, pos)
   local out = {}
   if not route then return out end
+  straighten(route, state, pos)
   local first = state and state.leg or 1
   for li = first, #route.legs do
     local leg = route.legs[li]
@@ -170,7 +193,7 @@ function Follow.Remaining(route, state, pos)
           end
         end
         if #pts == 2 then pts[3] = leg.to; firstJ = #leg.points end
-        out[#out + 1] = { mode = "walk", pts = pts, leg = leg, fixedFrom = 3, sig = li .. ":" .. tostring(firstJ) }
+        out[#out + 1] = { mode = "walk", pts = pts, leg = leg, fixedFrom = 3, sig = li .. ":" .. (leg.gen or 0) .. ":" .. tostring(firstJ) }
       else
         if Geo.Dist(pos.x, pos.y, leg.from.x, leg.from.y) > Follow.DONE then
           out[#out + 1] = { mode = "walk", pts = { { x = pos.x, y = pos.y, inst = pos.inst }, leg.from },
@@ -187,6 +210,7 @@ end
 
 -- where the line from you meets the route: the nearest spot on the road (walking), or where a boat/flight starts
 function Follow.Head(route, state, pos)
+  straighten(route, state, pos)
   local leg = route and pos and route.legs[state and state.leg or 1]
   if not leg or pos.inst ~= leg.from.inst then return nil end
   if leg.mode == "walk" then
@@ -203,6 +227,7 @@ function Follow.Anchors(route, state, pos, spacing, limit)
   local out = {}
   if not route then return out end
   limit = limit or 600
+  straighten(route, state, pos)
   local first = state and state.leg or 1
   for li = first, #route.legs do
     local leg = route.legs[li]
@@ -214,7 +239,7 @@ function Follow.Anchors(route, state, pos, spacing, limit)
       local k = math.floor(from / spacing) + 1
       while k * spacing < total and #out < limit do
         local x, y = pointAt(leg, k * spacing)
-        out[#out + 1] = { x = x, y = y, inst = leg.from.inst, key = li .. ":" .. k }
+        out[#out + 1] = { x = x, y = y, inst = leg.from.inst, key = li .. (leg.gen and (":g" .. leg.gen) or "") .. ":" .. k }
         k = k + 1
       end
       if #out >= limit then return out end
