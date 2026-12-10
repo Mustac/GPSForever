@@ -725,6 +725,7 @@ local function nextIn(list, v)
 end
 
 local opt
+local capturing -- the map key row waits for a key
 local function onOff(b) return b and "|cff7fd3a0On|r" or "|cff8b95a3Off|r" end
 local function paintOptions()
   if not opt then return end
@@ -744,6 +745,9 @@ local function paintOptions()
   opt.pinArrive:SetText("Remove my pin when I arrive:  " .. onOff(p.arrive ~= false))
   opt.pinOffline:SetText("Remove it after logged off:  " .. mins(p.offline))
   opt.pinIdle:SetText("Remove it after not moving:  " .. mins(p.idle))
+  local k = GPSForeverDB.mapKey
+  opt.mapKey:SetText(capturing and "Map key:  |cffffd100press a key...|r  (Esc: cancel)"
+    or ("Map key:  " .. (k and ("|cffffffff" .. k .. "|r") or "|cff8b95a3none (click to set)|r")))
 end
 
 local function pickColor()
@@ -866,6 +870,44 @@ local function buildOptions()
   opt.pinArrive = row(function() GPSForeverDB.pin.arrive = not GPSForeverDB.pin.arrive end)
   opt.pinOffline = row(function() GPSForeverDB.pin.offline = nextOf(OFFLINE, GPSForeverDB.pin.offline or 0) end)
   opt.pinIdle = row(function() GPSForeverDB.pin.idle = nextOf(IDLE, GPSForeverDB.pin.idle or 0) end)
+
+  -- the map key (10 Dec): click, then press a key. The row takes the keyboard ONLY while it waits for that key
+  -- (a key script makes a frame take the keyboard: 9 Dec it swallowed Esc, M and W/A/S/D on the map)
+  local MODIFIER = { LSHIFT = true, RSHIFT = true, LCTRL = true, RCTRL = true, LALT = true, RALT = true,
+    LMETA = true, RMETA = true, UNKNOWN = true }
+  local kb = row(function() end)
+  opt.mapKey = kb
+  local function stop()
+    capturing = false
+    kb:SetScript("OnKeyDown", nil)
+    kb:EnableKeyboard(false)
+    if kb.SetPropagateKeyboardInput then pcall(kb.SetPropagateKeyboardInput, kb, true) end
+    paintOptions()
+  end
+  local function onKey(_, key)
+    if not capturing then stop() return end
+    if MODIFIER[key] then return end
+    if key ~= "ESCAPE" then Core.SetMapKey((IsAltKeyDown() and "ALT-" or "") .. (IsControlKeyDown() and "CTRL-" or "")
+      .. (IsShiftKeyDown() and "SHIFT-" or "") .. key) end
+    stop()
+  end
+  kb:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  kb:SetScript("OnClick", function(_, button)
+    if button == "RightButton" then
+      Core.SetMapKey(nil)
+      stop()
+      return
+    end
+    if capturing then stop() return end
+    capturing = true
+    kb:SetScript("OnKeyDown", onKey)
+    kb:EnableKeyboard(true)
+    if kb.SetPropagateKeyboardInput then pcall(kb.SetPropagateKeyboardInput, kb, false) end
+    paintOptions()
+  end)
+  kb:HookScript("OnHide", function() if capturing then stop() end end)
+  Tip(kb, "Map key", "Click, then press a key. With the mouse over the world map, that key puts your pin there "
+    .. "(or removes it when on your pin). Anywhere else the key does its normal job.", "Right-click: no map key")
 
   local hint = Text(opt, "GameFontHighlightSmall", LABEL)
   hint:SetPoint("TOPLEFT", PAD, -y - 4)

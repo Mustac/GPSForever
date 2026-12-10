@@ -681,13 +681,30 @@ local function slash(msg)
     Core.Print(GPSForeverDB.terrain and "terrain on: walks go round cliffs and mountains"
       or "terrain off: walks are straight lines between roads, as before")
     Core.Reroute("force")
+  elseif cmd == "mapkey" and rest ~= "" then
+    Core.SetMapKey(rest ~= "off" and rest:upper() or nil)
   elseif cmd == "avoid" and AVOIDS[rest] then
     local on = Core.ToggleAvoid(AVOIDS[rest])
     Core.Print(("%s: %s"):format(AVOIDS[rest], on and "avoided" or "allowed"))
   else
     Core.Print("/gps – window | /gps 45 60 – pin in this zone | /gps clear | /gps avoid flight|boat|tram|hearth|teleport"
-      .. " | /gps quest closest|tracked|off | /gps options | /gps flights | /gps road on|off | /gps arrow straight|road | /gps terrain on|off | /gps forget | /gps debug")
+      .. " | /gps quest closest|tracked|off | /gps options | /gps flights | /gps road on|off | /gps arrow straight|road | /gps terrain on|off | /gps mapkey F|off | /gps forget | /gps debug")
   end
+end
+
+-- the map key (10 Dec): with the mouse over the world map it puts your pin there; elsewhere it does its own job
+local MOVE = { MOVEFORWARD = 1, MOVEBACKWARD = 1, STRAFELEFT = 1, STRAFERIGHT = 1, TURNLEFT = 1, TURNRIGHT = 1,
+  JUMP = 1, TOGGLEWORLDMAP = 1, TOGGLEGAMEMENU = 1 }
+function Core.SetMapKey(key)
+  GPSForeverDB.mapKey = key
+  if key then
+    local action = GetBindingAction and GetBindingAction(key) or ""
+    Core.Print(("map key: %s – with the mouse over the world map it puts your pin there"):format(key)
+      .. (MOVE[action] and (" (note: %s is also %s; over the map it pins instead)"):format(key, action:lower()) or ""))
+  else
+    Core.Print("no map key (pins: middle-click the map)")
+  end
+  if ns.MapLine and ns.MapLine.UpdateKey then ns.MapLine.UpdateKey() end
 end
 
 ---------------------------------------------------------------- events

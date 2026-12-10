@@ -426,9 +426,43 @@ function M.pinHandler(pin, action, button)
   return true
 end
 
--- No pin key and no button on the map any more (9 Dec: "when map is open I cant walk forward with W, remove those
--- interruptions of any kind"). The pin key was an override binding while the map was open (his was W), and its button
--- had swallowed every key before that. Pins are set with the mouse only: middle-click (and the game's Ctrl-click).
+-- The old pin key (removed 9 Dec: "when map is open I cant walk forward with W") was taken for as long as the map was
+-- open (his was W), and its button on the map had swallowed every key before that. The map key below replaces it.
+
+-- The map key (10 Dec, "set key manually, then hover over map and click that key"): a key you choose in Settings.
+-- It is an override binding that exists ONLY while the mouse is over the map, so with the map open and the mouse
+-- elsewhere (and with the map closed) the key does its normal job. Nothing here takes the keyboard, and there is no
+-- button on the map. Override bindings can't change in combat: it lets go as combat starts and isn't taken during it.
+local keyBtn, keyOn
+local function ensureKeyButton()
+  if keyBtn then return keyBtn end
+  keyBtn = CreateFrame("Button", "GPSForeverMapKey", UIParent)
+  keyBtn:Hide()
+  keyBtn:SetScript("OnClick", function()
+    if WorldMapFrame and WorldMapFrame:IsShown() and WorldMapFrame.ScrollContainer:IsMouseOver() then middleClick() end
+  end)
+  return keyBtn
+end
+
+function M.UpdateKey()
+  if not WorldMapFrame or not WorldMapFrame.ScrollContainer then return end
+  local key = GPSForeverDB and GPSForeverDB.mapKey
+  local want = key and WorldMapFrame:IsShown() and WorldMapFrame.ScrollContainer:IsMouseOver() and key or nil
+  if want == keyOn or InCombatLockdown() then return end
+  local b = ensureKeyButton()
+  ClearOverrideBindings(b)
+  if want then SetOverrideBindingClick(b, true, want, "GPSForeverMapKey") end
+  keyOn = want
+end
+
+function M.OnCombat()
+  if keyOn and keyBtn then ClearOverrideBindings(keyBtn) end
+  keyOn = nil
+end
+
+local combatF = CreateFrame("Frame")
+combatF:RegisterEvent("PLAYER_REGEN_DISABLED")
+combatF:SetScript("OnEvent", function() M.OnCombat() end)
 
 local clickHooked
 local function hookClicks()
@@ -454,6 +488,7 @@ local function hook()
     t = t + e
     if t < 0.05 then return end
     t = 0
+    M.UpdateKey()
     local m = WorldMapFrame:GetMapID()
     local sc = WorldMapFrame.ScrollContainer.GetCanvasScale and WorldMapFrame.ScrollContainer:GetCanvasScale() or 1
     local c = canvas()
@@ -471,6 +506,7 @@ local function hook()
     end
   end)
   watcher:SetScript("OnShow", function() lastMap = nil end)
+  watcher:SetScript("OnHide", function() M.UpdateKey() end) -- the map closed: the key is yours again
 end
 
 Core.OnLogin(function()

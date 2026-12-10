@@ -5,6 +5,7 @@
 ## Set a pin, get a route
 
 - **Middle-click the world map** to put **GPS Forever's own pin** there (on the world map and the minimap). **Middle-click your pin** to take it away. (Ctrl-click, the game's own pin, works too; setting one replaces the other.) Or type `/gps 45 60` for a spot in the zone you're in.
+- **A map key, if you want one:** Settings → Your pin → Map key, click and press a key (or `/gps mapkey F`). With the mouse over the world map, that key puts your pin there. Anywhere else it does its normal job.
 - The route walks you along the **roads** and through the real passes between zones. It never sends you over a mountain.
 - It only uses **flight paths you have**, plus boats, zeppelins, the Deeprun Tram, lifts, portals, your **hearthstone** when it's ready, and **mage teleports** if you know them.
 - Don't like boats or flying? Switch any of them off under **Travel by** and the route goes another way.

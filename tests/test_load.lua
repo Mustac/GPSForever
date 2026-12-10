@@ -1166,6 +1166,80 @@ return function(ns)
     WorldMapFrame:Hide()
   end)
 
+  -- 10 Dec "can we set key manualy, then hover over map and click that key": the key is taken ONLY while the mouse
+  -- is over the map, so with the map open (mouse elsewhere) and the map closed it keeps its own job
+  it("map key: set in Settings; it pins only while the mouse is over the map, never in combat", function()
+    ns.Core.ClearDest()
+    local M, sc = ns.MapLine, WorldMapFrame.ScrollContainer
+    stub.pos = { x = -100, y = -100, inst = 0 }
+    stub.worldMapID = 1429
+    sc.GetNormalizedCursorPosition = function() return 0.4, 0.6 end
+    ns.UI.ToggleOptions(true)
+    local b = ns.UI.options.mapKey
+    assert_true(b ~= nil, "a map key row in Settings")
+    assert_true(not b:IsKeyboardEnabled(), "not waiting: the row does not take the keyboard")
+    assert_eq(b:GetScript("OnKeyDown"), nil)
+    b:Click("LeftButton")
+    assert_true(b:IsKeyboardEnabled(), "waiting for a key")
+    b:GetScript("OnKeyDown")(b, "LSHIFT")            -- a modifier alone doesn't count
+    b:GetScript("OnKeyDown")(b, "F")
+    assert_eq(GPSForeverDB.mapKey, "F")
+    assert_true(not b:IsKeyboardEnabled(), "keyboard given back")
+    assert_eq(b:GetScript("OnKeyDown"), nil, "key script gone")
+    assert_true(b:GetText():find("F", 1, true) ~= nil, b:GetText())
+    -- Esc while waiting: cancel, the key stays
+    b:Click("LeftButton"); b:GetScript("OnKeyDown")(b, "ESCAPE")
+    assert_eq(GPSForeverDB.mapKey, "F"); assert_true(not b:IsKeyboardEnabled())
+    ns.UI.ToggleOptions(false)
+
+    WorldMapFrame:Show()
+    sc.IsMouseOver = function() return false end
+    M.UpdateKey()
+    assert_eq(stub.overrides.F, nil, "map open, mouse not on it: F keeps its job")
+    sc.IsMouseOver = function() return true end
+    M.UpdateKey()
+    assert_eq(stub.overrides.F, "GPSForeverMapKey", "mouse over the map: F pins")
+    _G.GPSForeverMapKey:Click()
+    assert_true(ns.Core.dest ~= nil, "pin at the mouse")
+    assert_near(ns.Core.dest.x, -400, 0.01)
+    _G.GPSForeverMapKey:Click()                       -- on the pin again: removed
+    assert_eq(ns.Core.dest, nil)
+    sc.IsMouseOver = function() return false end
+    M.UpdateKey()
+    assert_eq(stub.overrides.F, nil, "mouse off the map: F is yours again")
+    -- combat: never taken; going into combat with the mouse on the map lets it go first
+    sc.IsMouseOver = function() return true end
+    M.UpdateKey(); assert_eq(stub.overrides.F, "GPSForeverMapKey")
+    M.OnCombat()
+    assert_eq(stub.overrides.F, nil, "let go as combat starts")
+    stub.combat = true
+    M.UpdateKey(); assert_eq(stub.overrides.F, nil, "not taken in combat")
+    stub.combat = nil
+    M.UpdateKey(); assert_eq(stub.overrides.F, "GPSForeverMapKey")
+    -- the map closes: let go
+    WorldMapFrame:Hide()
+    M.UpdateKey()
+    assert_eq(stub.overrides.F, nil, "map closed: F is yours")
+    -- right-click the row: no map key
+    ns.UI.ToggleOptions(true)
+    b:Click("RightButton")
+    assert_eq(GPSForeverDB.mapKey, nil)
+    ns.UI.ToggleOptions(false)
+    WorldMapFrame:Show(); M.UpdateKey()
+    local any = false
+    for _ in pairs(stub.overrides) do any = true end
+    assert_true(not any, "no key, nothing taken")
+    WorldMapFrame:Hide(); M.UpdateKey()
+    sc.IsMouseOver = nil
+  end)
+
+  it("map key: /gps mapkey F sets it, /gps mapkey off removes it", function()
+    SlashCmdList.GPSFOREVER("mapkey f")
+    assert_eq(GPSForeverDB.mapKey, "F")
+    SlashCmdList.GPSFOREVER("mapkey off")
+    assert_eq(GPSForeverDB.mapKey, nil)
+  end)
+
   it("dead: a ghost is led to the corpse (no flights or hearth); alive again, your pin comes back", function()
     ns.Core.ClearDest()
     stub.map = 1429
