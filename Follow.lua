@@ -11,6 +11,9 @@ Follow.DONE = 15        -- yards, walk leg reached
 Follow.JUMP_DONE = 60   -- yards, after a boat/flight/hearth/teleport
 Follow.OFFROUTE = 150
 Follow.REROUTE_GAP = 5  -- seconds
+Follow.RIDE_OFF = 400   -- yards from a boat's way (and from its dock) that means you are not on it
+local RIDES = { flight = true, boat = true, zeppelin = true }
+function Follow.OnTaxi() return UnitOnTaxi and UnitOnTaxi("player") or false end
 
 local function near(pos, p, r)
   return pos.inst == p.inst and Geo.Dist(pos.x, pos.y, p.x, p.y) <= r
@@ -42,12 +45,26 @@ function Follow.Step(state, route, pos, now)
     return state, "legdone"
   end
 
-  if leg.mode == "walk" and now - (state.lastReroute or 0) >= Follow.REROUTE_GAP then
+  if now - (state.lastReroute or 0) >= Follow.REROUTE_GAP then
     local off
-    if pos.inst ~= leg.to.inst then
-      off = true
-    else
-      off = Geo.PolyDist(pos.x, pos.y, leg.points) > Follow.OFFROUTE
+    if leg.mode == "walk" then
+      if pos.inst ~= leg.to.inst then
+        off = true
+      else
+        off = Geo.PolyDist(pos.x, pos.y, leg.points) > Follow.OFFROUTE
+      end
+    elseif RIDES[leg.mode] and leg.from then
+      -- 12 Dec: a flight or boat is next but you are neither at its start nor on it (you went off another way, or
+      -- landed somewhere else). Before this it never rerouted, and the line kept leading you back to that start.
+      if pos.inst ~= leg.from.inst then
+        off = pos.inst ~= leg.to.inst
+      elseif Geo.Dist(pos.x, pos.y, leg.from.x, leg.from.y) > Follow.OFFROUTE then
+        if leg.mode == "flight" then
+          off = not Follow.OnTaxi()
+        else
+          off = Geo.PolyDist(pos.x, pos.y, leg.points) > Follow.RIDE_OFF
+        end
+      end
     end
     if off then
       state.lastReroute = now

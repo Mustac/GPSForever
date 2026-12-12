@@ -45,6 +45,46 @@ return function(ns)
     assert_eq(ev, "offroute")
   end)
 
+  -- 12 Dec "lines": routed at Booty Bay (walk there 0 s, then fly), he went elsewhere without the flight; with the
+  -- flight as the next step nothing ever rerouted, so a line ran from him back to Booty Bay plus the whole flight
+  it("flight next: away from the flight master and not flying -> offroute; waiting there or in the air -> no", function()
+    local function flyRoute()
+      return { total = 100, legs = {
+        { mode = "walk", from = P(0, 0), to = P(0, 0), points = { P(0, 0), P(0, 0) } },
+        { mode = "flight", from = P(0, 0), to = P(5000, 5000), points = { P(0, 0), P(2500, 0), P(5000, 5000) } },
+        { mode = "walk", from = P(5000, 5000), to = P(5100, 5000), points = { P(5000, 5000), P(5100, 5000) } } } }
+    end
+    local taxi = false
+    local old = F.OnTaxi
+    F.OnTaxi = function() return taxi end
+    local r = flyRoute()
+    local s = { leg = 2, lastReroute = 0 }
+    local _, ev = F.Step(s, r, P(40, 30), 10)
+    assert_eq(ev, nil, "waiting at the flight master")
+    taxi = true
+    _, ev = F.Step(s, r, P(2000, 0), 20)
+    assert_eq(ev, nil, "in the air")
+    taxi = false
+    _, ev = F.Step(s, r, P(2000, 2400), 30)
+    assert_eq(ev, "offroute", "landed somewhere else / walked off without flying")
+    _, ev = F.Step(s, r, P(2000, 2400), 32)
+    assert_eq(ev, nil, "not again within 5 s")
+    s = { leg = 2, lastReroute = 0 }
+    _, ev = F.Step(s, flyRoute(), P(-200, 0, 1), 40)
+    assert_eq(ev, "offroute", "other continent")
+    F.OnTaxi = old
+  end)
+
+  it("boat next: riding along its way -> no; far from the dock and from its way -> offroute", function()
+    local r = { total = 100, legs = {
+      { mode = "boat", from = P(0, 0), to = P(3000, 0), points = { P(0, 0), P(3000, 0) } } } }
+    local s = { leg = 1, lastReroute = 0 }
+    local _, ev = F.Step(s, r, P(1500, 120), 10)
+    assert_eq(ev, nil, "on the boat")
+    _, ev = F.Step(s, r, P(1500, 900), 20)
+    assert_eq(ev, "offroute")
+  end)
+
   it("no position: no event, state unchanged", function()
     local s = { leg = 1, lastReroute = 0 }
     local s2, ev = F.Step(s, walkRoute(), nil, 10)

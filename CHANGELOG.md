@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- When a flight or boat is the next step but you go off another way (or land somewhere else), it now works out a new route from where you are. Before, it kept drawing a line back to that flight master or dock, plus the whole flight.
 - Map key: choose a key in Settings → Your pin → Map key (or `/gps mapkey F`, `/gps mapkey off`). With the mouse over the world map, that key puts your pin where the mouse is, or removes it when the mouse is on your pin. The key is only taken while the mouse is over the map and never in combat, so with the mouse anywhere else (or the map closed) it does its normal job.
 - Straight mode: the line now runs from you straight to where the walk ends, also after you step off it. Before, it went from you to the nearest spot on the old line and only then to the goal, which made a corner.
 
