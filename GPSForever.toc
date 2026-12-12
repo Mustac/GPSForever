@@ -2,7 +2,7 @@
 ## Title: |cffffd100GPS Forever|r
 ## Notes: A GPS for Azeroth. Middle-click the map to set a pin (middle-click it again to remove it) and get a route with your flight paths, boats and roads: blue line on the map and minimap, 3D arrow, step by step. /gps
 ## Author: Marijan
-## Version: 1.4.2
+## Version: 1.4.3
 ## X-License: GPL-3.0-or-later
 ## X-Curse-Project-ID: 1861222
 ## SavedVariables: GPSForeverDB
