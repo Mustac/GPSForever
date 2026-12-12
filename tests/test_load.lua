@@ -229,6 +229,7 @@ return function(ns)
   end)
 
   it("route line on the world map and dots on the minimap", function()
+    ns.Follow.STRAIGHT = false -- road mode: points along the road (straight mode: see "straight line twitching")
     stub.pos = { x = -400, y = -400, inst = 0 }
     stub.map = 1429
     stub.worldMapID = 1429
@@ -247,6 +248,7 @@ return function(ns)
     assert_true(ns.MiniDots.nearest and math.abs(ns.MiniDots.nearest.x + 450) < 1, "first minimap dot at you")
     ns.Core.ClearDest()
     assert_eq(ns.MapLine.count, 0); assert_eq(ns.MiniDots.count, 0)
+    ns.Core.ApplyArrow() -- back to the saved setting
   end)
 
   it("step list window: avoid Boats toggle reroutes; rows show the steps", function()
@@ -274,6 +276,7 @@ return function(ns)
   end)
 
   it("smooth lines: moving a little only moves the piece from you onto the road", function()
+    ns.Follow.STRAIGHT = false
     stub.pos = { x = -400, y = -400, inst = 0 }
     stub.worldMapID = 1429
     ns.Core.SetDest(-900, -900, 0, { [1429] = true }, "pin")
@@ -302,9 +305,31 @@ return function(ns)
     end
     assert_true(found, "the point ahead is still there")
     ns.Core.ClearDest()
+    ns.Core.ApplyArrow() -- back to the saved setting
+  end)
+
+  it("straight line twitching (12 Dec): walking around places nothing again; one minimap piece to the goal", function()
+    ns.Follow.STRAIGHT = true
+    stub.pos = { x = -400, y = -400, inst = 0 }
+    stub.worldMapID = 1429
+    ns.Core.SetDest(-900, -900, 0, { [1429] = true }, "pin")
+    stub.tick(0.3)
+    local places, draws = ns.MiniDots.places, ns.MapLine.fullDraws
+    assert_true(ns.MiniDots.head and ns.MiniDots.head.straight, "head at the goal, on the edge")
+    assert_true(ns.MiniDots.lineCount >= 1)
+    -- zig-zag well off the start-goal line
+    for i, p in ipairs({ { -410, -395 }, { -420, -420 }, { -440, -400 }, { -460, -450 }, { -470, -430 } }) do
+      stub.pos = { x = p[1], y = p[2], inst = 0 }
+      stub.tick(0.11)
+      assert_eq(ns.MiniDots.places, places, "minimap points not placed again (step " .. i .. ")")
+      assert_eq(ns.MapLine.fullDraws, draws, "map line not redrawn in full (step " .. i .. ")")
+      assert_near(ns.MapLine.headX, p[1], 0.5, "the map line starts at you")
+    end
+    ns.Core.ClearDest()
   end)
 
   it("line options: style, colour and width change the map line and the minimap line", function()
+    ns.Follow.STRAIGHT = false
     stub.pos = { x = -400, y = -400, inst = 0 }
     ns.Core.SetStyle("width", 1) -- thin: on the small test map dashes come out shorter than the pieces
     ns.Core.SetDest(-900, -900, 0, { [1429] = true }, "pin")
@@ -322,6 +347,7 @@ return function(ns)
     SlashCmdList.GPSFOREVER("options")
     assert_true(ns.UI.options and ns.UI.options:IsShown(), "options window")
     ns.Core.SetStyle("style", "solid"); ns.Core.SetStyle("miniStyle", "solid")
+    ns.Core.ApplyArrow() -- back to the saved setting
   end)
 
   it("/gps debug prints what the addon sees", function()

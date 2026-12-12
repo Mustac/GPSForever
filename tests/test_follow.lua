@@ -244,44 +244,44 @@ return function(ns)
     F.STRAIGHT = nil
   end)
 
-  -- 10 Dec "still strange lines": off the start-goal line, the drawing went you -> nearest spot -> goal (a corner)
-  it("straight line: drawn from you straight to the goal, no corner, also after you step aside", function()
-    local function offLine(px, py, a, b)
-      local vx, vy = b.x - a.x, b.y - a.y
-      return math.abs((px - a.x) * vy - (py - a.y) * vx) / math.sqrt(vx * vx + vy * vy)
-    end
+  -- 10 Dec "still strange lines" (a corner at the nearest spot), 12 Dec "the line is twitching a lot when I am moving"
+  -- (restarting the line every 2 yards placed all minimap points again): the line is drawn fresh from you each time
+  it("straight line: from you straight to where the walk ends, nothing on the route changes as you move", function()
     local r = { total = 100, legs = {
-      { mode = "walk", from = P(0, 0), to = P(1000, 0), points = { P(0, 0), P(1000, 0) } } } }
+      { mode = "walk", from = P(0, 0), to = P(1000, 0), points = { P(0, 0), P(1000, 0) } },
+      { mode = "flight", from = P(1000, 0), to = P(9000, 0), points = { P(1000, 0), P(9000, 0) } },
+      { mode = "walk", from = P(9000, 0), to = P(9300, 0), points = { P(9000, 0), P(9300, 0) } } } }
     local s = { leg = 1, lastReroute = 0 }
     F.STRAIGHT = true
     for _, me in ipairs({ P(300, 100), P(320, 140), P(500, -60) }) do
       local parts = F.Remaining(r, s, me)
-      local goal = r.legs[1].to
-      for _, p in ipairs(parts[1].pts) do
-        assert_true(offLine(p.x, p.y, me, goal) < 0.5, "map line point off the you-goal line")
-      end
-      local hx, hy = F.Head(r, s, me)
-      assert_true(math.abs(hx - me.x) < 0.5 and math.abs(hy - me.y) < 0.5, "minimap line starts at you")
-      local anchors = F.Anchors(r, s, me, 40)
-      assert_true(#anchors > 3)
-      for _, a in ipairs(anchors) do
-        assert_true(offLine(a.x, a.y, me, goal) < 0.5, "minimap point off the you-goal line")
+      assert_eq(#parts[1].pts, 2, "one straight piece")
+      assert_near(parts[1].pts[1].x, me.x, 0.01); assert_near(parts[1].pts[1].y, me.y, 0.01)
+      assert_eq(parts[1].pts[2], r.legs[1].to)
+      assert_eq(parts[1].fixedFrom, 2)
+      assert_eq(parts[1].sig, "1:straight", "same name as you move: the map line is not redrawn")
+      local hx, hy, hinst, _, float = F.Head(r, s, me)
+      assert_eq(hx, 1000); assert_eq(hy, 0); assert_eq(hinst, 0)
+      assert_eq(float, true, "on the minimap edge while out of range")
+      for _, a in ipairs(F.Anchors(r, s, me, 40)) do
+        assert_true(a.key:sub(1, 2) ~= "1:", "no points along the walk you are on: " .. a.key)
       end
       local _, ev = F.Step(s, r, me, 100)
       assert_eq(ev, nil, "no reroute for stepping aside")
     end
+    assert_eq(#r.legs[1].points, 2); assert_eq(r.legs[1].points[1].x, 0, "the route itself is left alone")
     F.STRAIGHT = nil
   end)
 
-  it("straight line: minimap point keys change when the line moves, so old points are not kept", function()
+  it("straight line: going well away from the goal reroutes", function()
     local r = { total = 100, legs = {
       { mode = "walk", from = P(0, 0), to = P(1000, 0), points = { P(0, 0), P(1000, 0) } } } }
     local s = { leg = 1, lastReroute = 0 }
     F.STRAIGHT = true
-    local a = F.Anchors(r, s, P(0, 0), 40)
-    local b = F.Anchors(r, s, P(0, 200), 40)
-    assert_true(a[1].key ~= b[1].key)
-    assert_true(tostring(b[1].key):match(":(%d+)$") ~= nil, "key still ends with the step number")
+    local _, ev = F.Step(s, r, P(500, 0), 10)
+    assert_eq(ev, nil)
+    _, ev = F.Step(s, r, P(-200, 0), 20)  -- 1200 yd from the goal, 500 yd further than you were
+    assert_eq(ev, "offroute")
     F.STRAIGHT = nil
   end)
 end

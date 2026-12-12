@@ -5,7 +5,6 @@ local floor, TAU = math.floor, 2 * math.pi
 
 local Follow = {}
 ns.Follow = Follow
-local straighten -- below
 
 Follow.DONE = 15        -- yards, walk leg reached
 Follow.JUMP_DONE = 60   -- yards, after a boat/flight/hearth/teleport
@@ -31,16 +30,15 @@ end
 -- returns state, event (nil | "legdone" | "arrived" | "offroute")
 function Follow.Step(state, route, pos, now)
   if not pos or not route then return state, nil end
-  if not route.legs[state.leg] then return state, nil end
-  straighten(route, state, pos)
   local leg = route.legs[state.leg]
+  if not leg then return state, nil end
 
   local r = leg.mode == "walk" and Follow.DONE or Follow.JUMP_DONE
   local sameSpot = leg.mode ~= "walk" and leg.from and leg.from.inst == leg.to.inst
     and Geo.Dist(leg.from.x, leg.from.y, leg.to.x, leg.to.y) < 30
   if near(pos, leg.to, r) and (not sameSpot or zoneOK(pos, leg.to)) then
     state.leg = state.leg + 1
-    state.s = nil
+    state.s, state.best = nil, nil
     if state.leg > #route.legs then return state, "arrived" end
     return state, "legdone"
   end
@@ -50,6 +48,11 @@ function Follow.Step(state, route, pos, now)
     if leg.mode == "walk" then
       if pos.inst ~= leg.to.inst then
         off = true
+      elseif Follow.STRAIGHT then
+        -- no road to stay on: only going well away from where the walk ends counts
+        local d = Geo.Dist(pos.x, pos.y, leg.to.x, leg.to.y)
+        if not state.best or d < state.best then state.best = d end
+        off = d > state.best + 2 * Follow.OFFROUTE
       else
         off = Geo.PolyDist(pos.x, pos.y, leg.points) > Follow.OFFROUTE
       end
@@ -141,24 +144,13 @@ end
 -- the arrow points straight at where the walk ends (your goal, or the dock / flight master on the way) and the yards
 -- shown are the straight distance. The line on the map still shows the way.
 
--- The line too (10 Dec "still strange lines"): the walk you are on is one straight line; once you are more than
--- STRAIGHT_SLACK yards off it, it starts again from where you stand, so it never bends at "the nearest spot".
--- leg.gen counts the restarts: it goes into the minimap point keys, so points of the old line are not kept.
-Follow.STRAIGHT_SLACK = 2
-function straighten(route, state, pos)
-  if not Follow.STRAIGHT or not route or not pos then return end
+-- The line too (10 Dec "still strange lines", 12 Dec "the line is twitching a lot when I am moving"): on the walk you
+-- are on, the line is drawn straight from where you are to where it ends, fresh each time. (The first try restarted
+-- the walk from you every 2 yards off it, and every restart threw away and placed again all the minimap points.)
+local function straightNow(route, state, pos)
+  if not Follow.STRAIGHT or not route or not pos then return nil end
   local leg = route.legs[state and state.leg or 1]
-  if not leg or leg.mode ~= "walk" or not leg.to or pos.inst ~= leg.to.inst then return end
-  local a, b = leg.points[1], leg.to
-  local vx, vy = b.x - a.x, b.y - a.y
-  local len2 = vx * vx + vy * vy
-  local t = len2 > 0 and ((pos.x - a.x) * vx + (pos.y - a.y) * vy) / len2 or 0
-  if t < 0 then t = 0 elseif t > 1 then t = 1 end
-  if #leg.points == 2 and Geo.Dist(pos.x, pos.y, a.x + vx * t, a.y + vy * t) <= Follow.STRAIGHT_SLACK then return end
-  leg.points = { { x = pos.x, y = pos.y, inst = pos.inst }, leg.points[#leg.points] }
-  leg.cum = nil
-  leg.gen = (leg.gen or 0) + 1
-  if state then state.s = nil end
+  if leg and leg.mode == "walk" and leg.to and pos.inst == leg.to.inst then return leg end
 end
 
 -- yards left on a walk leg from where you are
@@ -193,11 +185,14 @@ end
 function Follow.Remaining(route, state, pos)
   local out = {}
   if not route then return out end
-  straighten(route, state, pos)
   local first = state and state.leg or 1
+  local sl = straightNow(route, state, pos)
   for li = first, #route.legs do
     local leg = route.legs[li]
-    if li == first and pos and pos.inst == leg.from.inst then
+    if li == first and sl then
+      out[#out + 1] = { mode = "walk", pts = { { x = pos.x, y = pos.y, inst = pos.inst }, leg.to }, leg = leg,
+        fixedFrom = 2, sig = li .. ":straight" }
+    elseif li == first and pos and pos.inst == leg.from.inst then
       if leg.mode == "walk" then
         local s, px, py = project(leg, state, pos)
         local c = cumulative(leg)
@@ -210,7 +205,7 @@ function Follow.Remaining(route, state, pos)
           end
         end
         if #pts == 2 then pts[3] = leg.to; firstJ = #leg.points end
-        out[#out + 1] = { mode = "walk", pts = pts, leg = leg, fixedFrom = 3, sig = li .. ":" .. (leg.gen or 0) .. ":" .. tostring(firstJ) }
+        out[#out + 1] = { mode = "walk", pts = pts, leg = leg, fixedFrom = 3, sig = li .. ":" .. tostring(firstJ) }
       else
         if Geo.Dist(pos.x, pos.y, leg.from.x, leg.from.y) > Follow.DONE then
           out[#out + 1] = { mode = "walk", pts = { { x = pos.x, y = pos.y, inst = pos.inst }, leg.from },
@@ -226,8 +221,10 @@ function Follow.Remaining(route, state, pos)
 end
 
 -- where the line from you meets the route: the nearest spot on the road (walking), or where a boat/flight starts
+-- Straight: where the walk ends, and `true` as 5th value: show it on the minimap edge while it is out of range
 function Follow.Head(route, state, pos)
-  straighten(route, state, pos)
+  local sl = straightNow(route, state, pos)
+  if sl then return sl.to.x, sl.to.y, sl.to.inst, nil, true end
   local leg = route and pos and route.legs[state and state.leg or 1]
   if not leg or pos.inst ~= leg.from.inst then return nil end
   if leg.mode == "walk" then
@@ -244,11 +241,11 @@ function Follow.Anchors(route, state, pos, spacing, limit)
   local out = {}
   if not route then return out end
   limit = limit or 600
-  straighten(route, state, pos)
   local first = state and state.leg or 1
+  local sl = straightNow(route, state, pos) -- straight: the walk you are on is drawn from the head alone
   for li = first, #route.legs do
     local leg = route.legs[li]
-    if leg.mode == "walk" and #leg.points >= 2 then
+    if leg.mode == "walk" and #leg.points >= 2 and leg ~= sl then
       local c = cumulative(leg)
       local total = c[#c]
       local from = 0
@@ -256,7 +253,7 @@ function Follow.Anchors(route, state, pos, spacing, limit)
       local k = math.floor(from / spacing) + 1
       while k * spacing < total and #out < limit do
         local x, y = pointAt(leg, k * spacing)
-        out[#out + 1] = { x = x, y = y, inst = leg.from.inst, key = li .. (leg.gen and (":g" .. leg.gen) or "") .. ":" .. k }
+        out[#out + 1] = { x = x, y = y, inst = leg.from.inst, key = li .. ":" .. k }
         k = k + 1
       end
       if #out >= limit then return out end

@@ -77,7 +77,8 @@ function D.DrawLines()
     e.f.tex:SetShown(dotted)
     e.f:SetSize(dotted and 5 or 2, dotted and 5 or 2)
   end
-  if dotted then return end
+  local straight = D.head and D.head.straight
+  if dotted and not straight then return end
   local n = 0
   local function piece(a, aPoint, b)
     n = n + 1
@@ -91,8 +92,9 @@ function D.DrawLines()
   local headShown = headF and headF:IsShown()
   if headShown then
     piece(Minimap, "CENTER", headF)
-    if order[1] and order[1].f:IsShown() then piece(headF, "CENTER", order[1].f) end
+    if not straight and order[1] and order[1].f:IsShown() then piece(headF, "CENTER", order[1].f) end
   end
+  if dotted then D.lineCount = n return end
   for i = 2, #order do
     local a, b = order[i - 1], order[i]
     -- dashed: two pieces drawn, one left out (counted along the road, so the gaps stay put too)
@@ -104,7 +106,7 @@ end
 
 -- the piece from you onto the road
 local function placeHead(pos)
-  local x, y, inst = Follow.Head(Core.route, Core.state, pos)
+  local x, y, inst, _, straight = Follow.Head(Core.route, Core.state, pos)
   if not x then
     if headF then headF:Hide() end
     D.head = nil
@@ -114,10 +116,15 @@ local function placeHead(pos)
     headF = CreateFrame("Frame", nil, Minimap)
     headF:SetSize(2, 2)
   end
-  Pins:AddMinimapIconWorld(REF, headF, inst, x, y, false)
+  -- straight: the head is where the walk ends, kept on the minimap edge while further away than the minimap shows;
+  -- placed again only when that spot changes, so nothing moves but the line's end on the edge
+  local h = D.head
+  if not (h and h.x == x and h.y == y and h.inst == inst and h.straight == straight and headF:IsShown()) then
+    Pins:AddMinimapIconWorld(REF, headF, inst, x, y, straight and true or false)
+  end
   headF:Show()
   headX, headY = pos.x, pos.y
-  D.head = { x = x, y = y, inst = inst }
+  D.head = { x = x, y = y, inst = inst, straight = straight }
   D.nearest = D.head
 end
 
@@ -137,7 +144,7 @@ function D.Place(force)
   end
   local firstKey = want[1] and want[1].key
   local moved = lastX and Geo.Dist(pos.x, pos.y, lastX, lastY) or math.huge
-  local same = not force and order[1] and order[1].key == firstKey and moved < REPLACE and #order == n
+  local same = not force and (order[1] and order[1].key) == firstKey and moved < REPLACE and #order == n
   if not same then
     lastX, lastY = pos.x, pos.y
     D.places = D.places + 1
